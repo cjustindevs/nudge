@@ -355,7 +355,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Image(
-                            painter = painterResource(id = R.drawable.nudge_wordmark),
+                            painter = painterResource(id = R.drawable.nudge_wordmark_white),
                             contentDescription = "Nudge Wordmark",
                             modifier = Modifier.height(26.dp).clip(RoundedCornerShape(4.dp))
                         )
@@ -997,7 +997,7 @@ fun StudyAIScreen(viewModel: AIViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(48.dp).background(NudgeBlue, CircleShape), contentAlignment = Alignment.Center) {
                 Image(
-                    painter = painterResource(id = R.drawable.nudge_logo_n),
+                    painter = painterResource(id = R.drawable.nudge_mark),
                     contentDescription = "Nudge Cover Mark",
                     modifier = Modifier.size(32.dp).clip(CircleShape)
                 )
@@ -1411,7 +1411,7 @@ fun AddClassDialog(
 @Composable
 fun NudgeLogo() {
     Image(
-        painter = painterResource(id = R.drawable.nudge_logo_n),
+        painter = painterResource(id = R.drawable.nudge_mark),
         contentDescription = "Nudge Logo",
         modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
     )
