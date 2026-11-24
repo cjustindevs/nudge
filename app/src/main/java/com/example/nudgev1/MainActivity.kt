@@ -1,83 +1,269 @@
 package com.example.nudgev1
 
 import android.Manifest
+import android.app.Activity
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.composed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavController
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.nudgev1.data.AppDatabase
 import com.example.nudgev1.data.ClassSchedule
+import com.example.nudgev1.data.Subtask
 import com.example.nudgev1.data.Task
+import com.example.nudgev1.data.TaskWithSubtasks
+import com.example.nudgev1.data.UserStats
+import com.example.nudgev1.weather.DaySlot
+import com.example.nudgev1.weather.HourSlot
+import com.example.nudgev1.weather.WeatherUiState
 import com.example.nudgev1.weather.WeatherViewModel
+import com.example.nudgev1.weather.rainDuringClass
+import com.example.nudgev1.weather.weatherEmoji
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle as JTextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
-// --- COLORS (Ultramarine Blue Theme) ---
-val NudgeBlue = Color(0xFF2B4CFF)
-val NudgeLightBlue = Color(0xFFE8ECFF)
-val NudgeBackground = Color(0xFFFAF7F2)
-val NudgeDarkBrown = Color(0xFF2E1C15)
+// ---------------------------------------------------------------------------
+// COLORS & THEME
+// ---------------------------------------------------------------------------
 
-val NudgeRed = Color(0xFFE53935)
-val NudgeRedLight = Color(0xFFFFEBEE)
-val NudgeGreen = Color(0xFF43A047)
-val NudgeGreenLight = Color(0xFFE8F5E9)
-val NudgeYellow = Color(0xFFFBC02D)
-val NudgeYellowLight = Color(0xFFFFF9C4)
+data class NudgeColors(
+    val bg: Color,
+    val surface: Color,
+    val surfaceAlt: Color,
+    val ink: Color,
+    val muted: Color,
+    val line: Color,
+    val blue: Color,
+    val onBlue: Color,
+    val blueSoft: Color,
+    val yellow: Color,
+    val butter: Color,
+    val butterInk: Color,
+    val peach: Color,
+    val peachInk: Color,
+    val mint: Color,
+    val mintInk: Color,
+    val lavender: Color,
+    val lavenderInk: Color,
+    val pink: Color,
+    val pinkInk: Color,
+    val nav: Color,
+    val navContent: Color,
+    val focusBg: Color,
+    val isDark: Boolean
+)
 
-// --- CUSTOM FONT ---
-val Fredoka = FontFamily(Font(R.font.fredoka_variable, weight = FontWeight.Normal))
+val LightNudge = NudgeColors(
+    bg = Color(0xFFFFF9F0),
+    surface = Color(0xFFFFFFFF),
+    surfaceAlt = Color(0xFFF4EEE6),
+    ink = Color(0xFF2E1C15),
+    muted = Color(0xFF8A817C),
+    line = Color(0xFFEFE7DE),
+    blue = Color(0xFF2B4CFF),
+    onBlue = Color(0xFFFFFFFF),
+    blueSoft = Color(0xFFE8ECFF),
+    yellow = Color(0xFFFFD84D),
+    butter = Color(0xFFFFE8A3),
+    butterInk = Color(0xFF7A5A00),
+    peach = Color(0xFFFFD4C2),
+    peachInk = Color(0xFFA8401A),
+    mint = Color(0xFFCFF3E2),
+    mintInk = Color(0xFF13795B),
+    lavender = Color(0xFFE3DDFF),
+    lavenderInk = Color(0xFF4B3BB5),
+    pink = Color(0xFFFFE1E1),
+    pinkInk = Color(0xFFC62828),
+    nav = Color(0xFF2E1C15),
+    navContent = Color(0xFFBBA99F),
+    focusBg = Color(0xFF2A2257),
+    isDark = false
+)
+
+val DarkNudge = NudgeColors(
+    bg = Color(0xFF17120F),
+    surface = Color(0xFF241C18),
+    surfaceAlt = Color(0xFF2E2420),
+    ink = Color(0xFFF6EEE8),
+    muted = Color(0xFFA99C94),
+    line = Color(0xFF3A2F29),
+    blue = Color(0xFF5C78FF),
+    onBlue = Color(0xFFFFFFFF),
+    blueSoft = Color(0xFF26305E),
+    yellow = Color(0xFFFFD84D),
+    butter = Color(0xFF4A3F1E),
+    butterInk = Color(0xFFFFD978),
+    peach = Color(0xFF4A2C22),
+    peachInk = Color(0xFFFFB199),
+    mint = Color(0xFF173B30),
+    mintInk = Color(0xFF7FE0BE),
+    lavender = Color(0xFF2E2858),
+    lavenderInk = Color(0xFFC4B6FF),
+    pink = Color(0xFF4A2326),
+    pinkInk = Color(0xFFFF8A8A),
+    nav = Color(0xFF2C231E),
+    navContent = Color(0xFF9C8E86),
+    focusBg = Color(0xFF1C1640),
+    isDark = true
+)
+
+val LocalNudge = staticCompositionLocalOf { LightNudge }
+
+val NC: NudgeColors
+    @Composable @ReadOnlyComposable get() = LocalNudge.current
+
+enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun fredoka(weight: Int) = Font(
+    R.font.fredoka_variable,
+    weight = FontWeight(weight),
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+)
+
+val Fredoka = FontFamily(fredoka(400), fredoka(500), fredoka(600), fredoka(700))
 
 private val defaultTypography = Typography()
 val NudgeTypography = Typography(
@@ -98,1564 +284,3506 @@ val NudgeTypography = Typography(
     labelSmall = defaultTypography.labelSmall.copy(fontFamily = Fredoka)
 )
 
+@Composable
+fun NudgeTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+    val dark = when (mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val c = if (dark) DarkNudge else LightNudge
+    val scheme = if (dark) {
+        darkColorScheme(
+            primary = c.blue, onPrimary = c.onBlue, secondary = c.yellow, background = c.bg, onBackground = c.ink,
+            surface = c.surface, onSurface = c.ink, surfaceVariant = c.surfaceAlt, onSurfaceVariant = c.muted,
+            surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surfaceAlt, surfaceContainerLow = c.bg,
+            outline = c.line, error = c.pinkInk
+        )
+    } else {
+        lightColorScheme(
+            primary = c.blue, onPrimary = c.onBlue, secondary = c.yellow, background = c.bg, onBackground = c.ink,
+            surface = c.surface, onSurface = c.ink, surfaceVariant = c.surfaceAlt, onSurfaceVariant = c.muted,
+            surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surfaceAlt, surfaceContainerLow = c.bg,
+            outline = c.line, error = c.pinkInk
+        )
+    }
+    CompositionLocalProvider(LocalNudge provides c) {
+        MaterialTheme(colorScheme = scheme, typography = NudgeTypography) {
+            SystemBarIcons(lightIcons = dark)
+            content()
+        }
+    }
+}
+
+/** Sets whether the status/navigation bar icons are drawn light (for dark backgrounds) or dark. */
+@Composable
+fun SystemBarIcons(lightIcons: Boolean) {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    DisposableEffect(lightIcons) {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !lightIcons
+            controller.isAppearanceLightNavigationBars = !lightIcons
+        }
+        onDispose { }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ACTIVITY & PROFILE
+// ---------------------------------------------------------------------------
+
+class Profile(context: Context) {
+    private val prefs = context.getSharedPreferences("nudge_prefs", Context.MODE_PRIVATE)
+
+    var name by mutableStateOf(prefs.getString("user_name", "") ?: "")
+        private set
+    var city by mutableStateOf(prefs.getString("user_city", "") ?: "")
+        private set
+    var themeMode by mutableStateOf(
+        runCatching { ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.SYSTEM.name)!!) }.getOrDefault(ThemeMode.SYSTEM)
+    )
+        private set
+    var remindersEnabled by mutableStateOf(prefs.getBoolean(NotificationHelper.KEY_REMINDERS, true))
+        private set
+
+    val isSetUp: Boolean get() = name.isNotBlank() && city.isNotBlank()
+
+    fun save(newName: String, newCity: String) {
+        name = newName.trim()
+        city = newCity.trim()
+        prefs.edit().putString("user_name", name).putString("user_city", city).apply()
+    }
+
+    fun updateTheme(mode: ThemeMode) {
+        themeMode = mode
+        prefs.edit().putString("theme_mode", mode.name).apply()
+    }
+
+    fun updateReminders(enabled: Boolean) {
+        remindersEnabled = enabled
+        prefs.edit().putBoolean(NotificationHelper.KEY_REMINDERS, enabled).apply()
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         NotificationHelper.createNotificationChannel(this)
 
         setContent {
-            MaterialTheme(
-                colorScheme = lightColorScheme(
-                    primary = NudgeBlue,
-                    secondary = NudgeLightBlue,
-                    background = NudgeBackground
-                ),
-                typography = NudgeTypography
-            ) {
-                val context = LocalContext.current
-                val prefs = context.getSharedPreferences("nudge_prefs", Context.MODE_PRIVATE)
-                var userName by remember { mutableStateOf(prefs.getString("user_name", "") ?: "") }
-                var userCity by remember { mutableStateOf(prefs.getString("user_city", "") ?: "") }
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    val notificationLauncher = rememberLauncherForActivityResult(
-                        contract = ActivityResultContracts.RequestPermission()
-                    ) { }
-                    LaunchedEffect(Unit) {
-                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                }
-
-                if (userName.isBlank() || userCity.isBlank()) {
-                    OnboardingScreen { name, city ->
-                        prefs.edit().putString("user_name", name).putString("user_city", city).apply()
-                        userName = name
-                        userCity = city
-                    }
-                } else {
-                    NudgeApp(userName = userName, userCity = userCity)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun NudgeApp(userName: String, userCity: String) {
-    val navController = rememberNavController()
-    val taskViewModel: TaskViewModel = viewModel()
-    val classViewModel: ClassViewModel = viewModel()
-    val aiViewModel: AIViewModel = viewModel()
-    val weatherViewModel: WeatherViewModel = viewModel()
-
-    var showAddTaskDialog by remember { mutableStateOf(false) }
-    var editingTask by remember { mutableStateOf<Task?>(null) }
-    var showAddClassDialog by remember { mutableStateOf(false) }
-    var activeFocusTask by remember { mutableStateOf<Task?>(null) }
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    val coroutineScope = rememberCoroutineScope()
-
-    Box(modifier = Modifier.fillMaxSize().background(NudgeBackground)) {
-        Scaffold(
-            bottomBar = { BottomNavigationBar(navController) },
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            containerColor = NudgeBackground
-        ) { paddingValues ->
-            NavHost(
-                navController = navController,
-                startDestination = "home",
-                modifier = Modifier.padding(paddingValues)
-            ) {
-                composable("home") {
-                    HomeScreen(
-                        navController = navController,
-                        taskViewModel = taskViewModel,
-                        classViewModel = classViewModel,
-                        weatherViewModel = weatherViewModel,
-                        userName = userName,
-                        userCity = userCity,
-                        onAddClassClick = { showAddClassDialog = true }
-                    )
-                }
-                composable("tasks") {
-                    TasksScreen(
-                        viewModel = taskViewModel,
-                        onAddTaskClick = { showAddTaskDialog = true },
-                        onEditTask = { task -> editingTask = task },
-                        onStartFocus = { task -> activeFocusTask = task },
-                        onShowUndoSnackbar = { deletedTask ->
-                            coroutineScope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "Task deleted: ${deletedTask.title}",
-                                    actionLabel = "Undo",
-                                    duration = SnackbarDuration.Short
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    taskViewModel.addTask(deletedTask)
-                                }
-                            }
-                        }
-                    )
-                }
-                composable("weather") { WeatherScreen(userCity = userCity, viewModel = weatherViewModel) }
-                composable("study") { StudyAIScreen(viewModel = aiViewModel) }
-                composable("calendar") { CalendarScreen(taskViewModel = taskViewModel, navController = navController) }
-            }
-        }
-
-        if (showAddTaskDialog || editingTask != null) {
             val context = LocalContext.current
-            AddTaskDialog(
-                taskToEdit = editingTask,
-                onDismiss = {
-                    showAddTaskDialog = false
-                    editingTask = null
-                },
-                onSaveTask = { title, subject, category, deadline, priority ->
-                    val currentEditTask = editingTask
-                    if (currentEditTask != null) {
-                        NotificationHelper.cancelReminder(context, currentEditTask.title)
-                        val updated = currentEditTask.copy(
-                            title = title,
-                            subject = subject,
-                            category = category,
-                            deadline = deadline,
-                            priority = priority
-                        )
-                        taskViewModel.updateTask(updated)
-                    } else {
-                        val newTask = Task(
-                            title = title,
-                            subject = subject,
-                            category = category,
-                            deadline = deadline,
-                            priority = priority
-                        )
-                        taskViewModel.addTask(newTask)
-                    }
-                    NotificationHelper.sendTaskNotification(context, title)
-                    showAddTaskDialog = false
-                    editingTask = null
-                }
-            )
-        }
-
-        if (showAddClassDialog) {
-            AddClassDialog(
-                onDismiss = { showAddClassDialog = false },
-                onSaveClass = { subjectName, room, startTime, endTime ->
-                    classViewModel.addClass(
-                        ClassSchedule(
-                            subjectName = subjectName,
-                            room = room,
-                            startTime = startTime,
-                            endTime = endTime
-                        )
-                    )
-                    showAddClassDialog = false
-                }
-            )
-        }
-
-        activeFocusTask?.let { task ->
-            FocusModeDialog(
-                task = task,
-                onDismiss = { activeFocusTask = null },
-                onCompleteSession = { minutes ->
-                    taskViewModel.addStudyTime(task, minutes)
-                    activeFocusTask = null
-                }
-            )
-        }
-    }
-}
-
-// --- NAVIGATION BAR ---
-@Composable
-fun BottomNavigationBar(navController: NavController) {
-    val items = listOf(
-        Triple("home", "Home", Icons.Outlined.Home),
-        Triple("tasks", "Tasks", Icons.Outlined.CheckCircle),
-        Triple("weather", "Weather", Icons.Outlined.WbSunny),
-        Triple("study", "Study AI", Icons.Outlined.Psychology)
-    )
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route
-
-    NavigationBar(containerColor = Color.White, tonalElevation = 8.dp) {
-        items.forEach { (route, label, icon) ->
-            NavigationBarItem(
-                icon = { Icon(icon, contentDescription = label) },
-                label = { Text(label, fontSize = 12.sp, fontFamily = Fredoka) },
-                selected = currentRoute == route,
-                onClick = {
-                    if (currentRoute != route) {
-                        navController.navigate(route) {
-                            popUpTo(navController.graph.startDestinationId) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+            val profile = remember { Profile(context) }
+            NudgeTheme(mode = profile.themeMode) {
+                Box(Modifier.fillMaxSize().background(NC.bg)) {
+                    AnimatedContent(
+                        targetState = profile.isSetUp,
+                        transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(250)) },
+                        label = "onboarding"
+                    ) { setUp ->
+                        if (setUp) {
+                            NudgeApp(profile = profile)
+                        } else {
+                            OnboardingScreen { name, city -> profile.save(name, city) }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SHARED COMPONENTS
+// ---------------------------------------------------------------------------
+
+val Categories = listOf("Assignment", "Exam", "Project", "Personal")
+val Priorities = listOf("High", "Medium", "Low")
+
+data class Swatch(val emoji: String, val bg: Color, val ink: Color)
+
+@Composable
+fun categoryStyle(category: String): Swatch = when (category) {
+    "Exam" -> Swatch("📚", NC.pink, NC.pinkInk)
+    "Project" -> Swatch("🧩", NC.mint, NC.mintInk)
+    "Personal" -> Swatch("☕", NC.lavender, NC.lavenderInk)
+    else -> Swatch("📝", NC.butter, NC.butterInk)
+}
+
+@Composable
+fun priorityStyle(priority: String): Pair<Color, Color> = when (priority) {
+    "High" -> NC.pink to NC.pinkInk
+    "Low" -> NC.mint to NC.mintInk
+    else -> NC.butter to NC.butterInk
+}
+
+@Composable
+fun classSwatch(index: Int): Swatch = when (index % 6) {
+    1 -> Swatch("🧪", NC.peach, NC.peachInk)
+    2 -> Swatch("🎨", NC.lavender, NC.lavenderInk)
+    3 -> Swatch("📐", NC.butter, NC.butterInk)
+    4 -> Swatch("💬", NC.pink, NC.pinkInk)
+    5 -> Swatch("💻", NC.blueSoft, NC.blue)
+    else -> Swatch("🏫", NC.mint, NC.mintInk)
+}
+
+@Composable
+fun rememberNow(periodMs: Long = 30_000L): ZonedDateTime {
+    var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    LaunchedEffect(periodMs) {
+        while (isActive) {
+            delay(periodMs)
+            now = ZonedDateTime.now()
+        }
+    }
+    return now
+}
+
+fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(stiffness = Spring.StiffnessMedium), label = "press")
+    this
+        .scale(scale)
+        .pointerInput(Unit) {
+            detectTapGestures(
+                onPress = {
+                    pressed = true
+                    tryAwaitRelease()
+                    pressed = false
                 },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = NudgeBlue,
-                    selectedTextColor = NudgeBlue,
-                    indicatorColor = NudgeLightBlue,
-                    unselectedIconColor = Color.Gray,
-                    unselectedTextColor = Color.Gray
-                )
+                onTap = { onClick() }
+            )
+        }
+}
+
+@Composable
+fun BentoTile(
+    color: Color,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(color)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(14.dp),
+        content = content
+    )
+}
+
+@Composable
+fun Pill(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier, bold: Boolean = true) {
+    Text(
+        text,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        color = fg,
+        fontSize = 11.sp,
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1
+    )
+}
+
+@Composable
+fun NudgeChip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) NC.ink else NC.surface, label = "chipBg")
+    val fg by animateColorAsState(if (selected) NC.bg else NC.muted, label = "chipFg")
+    Text(
+        text,
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        color = fg,
+        fontSize = 13.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        maxLines = 1
+    )
+}
+
+@Composable
+fun SectionHeader(title: String, modifier: Modifier = Modifier, count: Int? = null, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = NC.ink)
+        if (count != null) {
+            Spacer(Modifier.width(8.dp))
+            Pill(count.toString(), NC.surfaceAlt, NC.muted)
+        }
+        Spacer(Modifier.weight(1f))
+        if (action != null && onAction != null) {
+            Text(
+                action,
+                color = NC.blue,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onAction() }.padding(6.dp)
             )
         }
     }
 }
 
-// --- HOME SCREEN ---
+@Composable
+fun IconSquareButton(
+    icon: ImageVector,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    badge: Boolean = false,
+    bg: Color = NC.surface,
+    tint: Color = NC.ink,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(21.dp))
+        if (badge) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(9.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF6B3D))
+            )
+        }
+    }
+}
+
+@Composable
+fun Avatar(name: String, size: Dp = 42.dp, bg: Color = NC.blue, fg: Color = NC.onBlue, onClick: (() -> Unit)? = null) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.34f))
+            .background(bg)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            name.trim().firstOrNull()?.uppercase() ?: "🙂",
+            color = fg,
+            fontWeight = FontWeight.Bold,
+            fontSize = (size.value * 0.44f).sp
+        )
+    }
+}
+
+@Composable
+fun NudgeWordmark(tint: Color, height: Dp, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(R.drawable.nudge_wordmark_white),
+        contentDescription = "Nudge",
+        colorFilter = ColorFilter.tint(tint),
+        modifier = modifier.height(height)
+    )
+}
+
+@Composable
+fun NudgeMark(tint: Color, size: Dp, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(R.drawable.nudge_mark),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(tint),
+        modifier = modifier.size(size)
+    )
+}
+
+@Composable
+fun EmptyState(emoji: String, title: String, subtitle: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(NC.surface)
+            .padding(vertical = 26.dp, horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(emoji, fontSize = 38.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = NC.ink, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, fontSize = 13.sp, color = NC.muted, textAlign = TextAlign.Center)
+        if (action != null && onAction != null) {
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton(action, onClick = onAction, modifier = Modifier.height(44.dp))
+        }
+    }
+}
+
+@Composable
+fun PrimaryButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = NC.blue,
+    textColor: Color = NC.onBlue,
+    icon: ImageVector? = null,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = color,
+            contentColor = textColor,
+            disabledContainerColor = NC.surfaceAlt,
+            disabledContentColor = NC.muted
+        ),
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+    }
+}
+
+@Composable
+fun ProgressRing(
+    progress: Float,
+    size: Dp,
+    stroke: Dp,
+    track: Color,
+    color: Color,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val animated by animateFloatAsState(progress.coerceIn(0f, 1f), tween(900, easing = FastOutSlowInEasing), label = "ring")
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val s = stroke.toPx()
+            val arcSize = Size(this.size.width - s, this.size.height - s)
+            drawArc(track, 0f, 360f, false, Offset(s / 2, s / 2), arcSize, style = Stroke(s))
+            if (animated > 0f) {
+                drawArc(color, -90f, 360f * animated, false, Offset(s / 2, s / 2), arcSize, style = Stroke(s, cap = StrokeCap.Round))
+            }
+        }
+        content()
+    }
+}
+
+@Composable
+fun RoundCheck(checked: Boolean, onToggle: () -> Unit, size: Dp = 24.dp, color: Color = NC.blue) {
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(checked) {
+        if (checked) {
+            scale.animateTo(1.25f, tween(110))
+            scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+        }
+    }
+    val bg by animateColorAsState(if (checked) color else Color.Transparent, label = "check")
+    Box(
+        modifier = Modifier
+            .size(size + 16.dp)
+            .clip(CircleShape)
+            .clickable { onToggle() },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .scale(scale.value)
+                .clip(RoundedCornerShape(size * 0.32f))
+                .background(bg)
+                .border(2.dp, color, RoundedCornerShape(size * 0.32f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) Icon(Icons.Rounded.Check, contentDescription = "Done", tint = Color.White, modifier = Modifier.size(size * 0.7f))
+        }
+    }
+}
+
+@Composable
+fun ScreenTitle(title: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) {
+            IconSquareButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(title, fontSize = if (onBack != null) 22.sp else 28.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, modifier = Modifier.weight(1f))
+        trailing()
+    }
+}
+
+@Composable
+fun FieldBox(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    leading: String? = null,
+    big: Boolean = false,
+    singleLine: Boolean = true,
+    isError: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    onDone: (() -> Unit)? = null
+) {
+    val border = if (isError) NC.pinkInk else Color.Transparent
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(NC.surface)
+            .border(1.5.dp, border, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = if (big) 15.dp else 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leading != null) {
+            Text(leading, fontSize = 16.sp)
+            Spacer(Modifier.width(10.dp))
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            textStyle = TextStyle(
+                fontFamily = Fredoka,
+                fontSize = if (big) 18.sp else 15.sp,
+                fontWeight = if (big) FontWeight.Medium else FontWeight.Normal,
+                color = NC.ink
+            ),
+            cursorBrush = Brush.verticalGradient(listOf(NC.blue, NC.blue)),
+            keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = imeAction),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }, onSend = { onDone?.invoke() }),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty()) {
+                        Text(placeholder, color = NC.muted, fontSize = if (big) 18.sp else 15.sp)
+                    }
+                    inner()
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun SelectBox(text: String, leading: String, modifier: Modifier = Modifier, muted: Boolean = false, onClick: () -> Unit) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(NC.surface)
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(leading, fontSize = 15.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = if (muted) NC.muted else NC.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun FieldLabel(text: String) {
+    Text(text, color = NC.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
+}
+
+@Composable
+fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirm: String,
+    dismiss: String = "Cancel",
+    destructive: Boolean = false,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NC.surface,
+        shape = RoundedCornerShape(26.dp),
+        title = { Text(title, fontWeight = FontWeight.SemiBold, color = NC.ink) },
+        text = { Text(text, color = NC.muted) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(confirm, color = if (destructive) NC.pinkInk else NC.blue, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss, color = NC.muted) } }
+    )
+}
+
+fun startOfToday(zone: ZoneId = ZoneId.systemDefault()): Long = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
+
+fun Long.toZoned(zone: ZoneId = ZoneId.systemDefault()): ZonedDateTime = Instant.ofEpochMilli(this).atZone(zone)
+
+private val longDateFmt = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US)
+private val shortDateFmt = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+
+fun formatLongDate(date: LocalDate): String = date.format(longDateFmt)
+fun formatShortDate(date: LocalDate): String = date.format(shortDateFmt)
+
+fun reminderLabel(minutes: Int?): String = when (minutes) {
+    null -> "No reminder"
+    0 -> "At due time"
+    15 -> "15 min before"
+    60 -> "1 hour before"
+    1440 -> "1 day before"
+    else -> "$minutes min before"
+}
+
+val ReminderOptions = listOf<Int?>(null, 0, 15, 60, 1440)
+
+// ---------------------------------------------------------------------------
+// APP SHELL & NAVIGATION
+// ---------------------------------------------------------------------------
+
+val BarSpace: Dp
+    @Composable get() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 104.dp
+
+private val TabRoutes = listOf("home", "tasks", "calendar", "study")
+
+data class TaskSheetRequest(val item: TaskWithSubtasks?, val presetDate: LocalDate? = null)
+data class ClassSheetRequest(val item: ClassSchedule?)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NudgeApp(profile: Profile) {
+    val context = LocalContext.current
+    val nav = rememberNavController()
+    val taskVm: TaskViewModel = viewModel()
+    val classVm: ClassViewModel = viewModel()
+    val aiVm: AIViewModel = viewModel()
+    val weatherVm: WeatherViewModel = viewModel()
+    val focusVm: FocusViewModel = viewModel()
+
+    val tasks by taskVm.tasks.collectAsStateWithLifecycle()
+    val classes by classVm.classes.collectAsStateWithLifecycle()
+    val stats by taskVm.userStats.collectAsStateWithLifecycle()
+    val weather by weatherVm.uiState.collectAsStateWithLifecycle()
+
+    var taskSheet by remember { mutableStateOf<TaskSheetRequest?>(null) }
+    var classSheet by remember { mutableStateOf<ClassSheetRequest?>(null) }
+    var confettiKey by remember { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+    LaunchedEffect(profile.city) { weatherVm.fetchWeatherForCity(profile.city) }
+
+    val navBackStack by nav.currentBackStackEntryAsState()
+    val route = navBackStack?.destination?.route
+    val showBar = route in TabRoutes && !WindowInsets.isImeVisible
+
+    fun goTab(target: String) {
+        if (route == target) return
+        nav.navigate(target) {
+            popUpTo(nav.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val onToggle: (Task) -> Unit = { task ->
+        if (!task.isCompleted) {
+            val now = ZonedDateTime.now()
+            val active = setOf(TaskGroup.TODAY, TaskGroup.OVERDUE)
+            val remaining = tasks.count { it.task.id != task.id && groupOf(it.task, now) in active }
+            if (groupOf(task, now) in active && remaining == 0) confettiKey++
+        }
+        taskVm.toggleTaskCompletion(task)
+    }
+    val onDelete: (TaskWithSubtasks) -> Unit = { item ->
+        taskVm.deleteTask(item)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar("Deleted “${item.task.title}”", actionLabel = "Undo", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) taskVm.restoreTask(item)
+        }
+    }
+    val onEdit: (TaskWithSubtasks) -> Unit = { taskSheet = TaskSheetRequest(it) }
+    val onFocus: (Task?) -> Unit = { task -> nav.navigate("focus/${task?.id ?: -1}") }
+
+    Box(Modifier.fillMaxSize().background(NC.bg)) {
+        NavHost(
+            navController = nav,
+            startDestination = "home",
+            enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 40 } },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(220)) },
+            popExitTransition = { fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 40 } }
+        ) {
+            composable("home") {
+                HomeScreen(
+                    profile = profile,
+                    tasks = tasks,
+                    classes = classes,
+                    stats = stats,
+                    weather = weather,
+                    focusVm = focusVm,
+                    onToggle = onToggle,
+                    onEdit = onEdit,
+                    onOpen = { nav.navigate(it) },
+                    onGoTab = { goTab(it) },
+                    onAddClass = { classSheet = ClassSheetRequest(null) },
+                    onEditClass = { classSheet = ClassSheetRequest(it) },
+                    onFocus = onFocus
+                )
+            }
+            composable("tasks") {
+                TasksScreen(
+                    tasks = tasks,
+                    onToggle = onToggle,
+                    onDelete = onDelete,
+                    onEdit = onEdit,
+                    onFocus = onFocus,
+                    onSubtask = { s, done -> taskVm.setSubtaskDone(s, done) },
+                    onAdd = { taskSheet = TaskSheetRequest(null) }
+                )
+            }
+            composable("calendar") {
+                CalendarScreen(
+                    tasks = tasks,
+                    classes = classes,
+                    onEditTask = onEdit,
+                    onToggle = onToggle,
+                    onAddTask = { date -> taskSheet = TaskSheetRequest(null, date) },
+                    onAddClass = { classSheet = ClassSheetRequest(null) },
+                    onEditClass = { classSheet = ClassSheetRequest(it) }
+                )
+            }
+            composable("study") {
+                StudyAIScreen(profile = profile, viewModel = aiVm, tasks = tasks)
+            }
+            composable("weather") {
+                WeatherScreen(
+                    weather = weather,
+                    classes = classes,
+                    onBack = { nav.popBackStack() },
+                    onRefresh = { weatherVm.fetchWeatherForCity(profile.city, force = true) }
+                )
+            }
+            composable("me") {
+                MeScreen(
+                    profile = profile,
+                    stats = stats,
+                    tasks = tasks,
+                    onBack = { nav.popBackStack() },
+                    onProfileSaved = { weatherVm.fetchWeatherForCity(profile.city, force = true) },
+                    onRemindersChanged = { enabled ->
+                        profile.updateReminders(enabled)
+                        if (enabled) {
+                            taskVm.rescheduleReminders()
+                        } else {
+                            tasks.forEach { NotificationHelper.cancel(context, it.task.id) }
+                        }
+                    },
+                    onReset = {
+                        taskVm.resetAll()
+                        aiVm.clearChat()
+                        focusVm.reset()
+                        Toast.makeText(context, "All data cleared", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+            composable(
+                "focus/{taskId}",
+                arguments = listOf(navArgument("taskId") { type = NavType.IntType })
+            ) { entry ->
+                val taskId = entry.arguments?.getInt("taskId") ?: -1
+                FocusScreen(
+                    viewModel = focusVm,
+                    task = tasks.firstOrNull { it.task.id == taskId }?.task,
+                    onClose = { nav.popBackStack() }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showBar,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut()
+        ) {
+            NudgeBottomBar(
+                current = route,
+                onNavigate = { goTab(it) },
+                onAdd = { taskSheet = TaskSheetRequest(null) }
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (showBar) 84.dp else 12.dp)
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                shape = RoundedCornerShape(16.dp),
+                containerColor = NC.ink,
+                contentColor = NC.bg,
+                actionColor = NC.yellow
+            )
+        }
+
+        if (confettiKey > 0) {
+            key(confettiKey) { Confetti() }
+        }
+    }
+
+    taskSheet?.let { request ->
+        TaskSheet(
+            initial = request.item,
+            presetDate = request.presetDate,
+            onDismiss = { taskSheet = null },
+            onSave = { task, subtasks ->
+                taskVm.saveTask(task, subtasks)
+                taskSheet = null
+            },
+            onDelete = request.item?.let { item -> { taskSheet = null; onDelete(item) } }
+        )
+    }
+
+    classSheet?.let { request ->
+        ClassSheet(
+            initial = request.item,
+            onDismiss = { classSheet = null },
+            onSave = { c ->
+                if (c.id == 0) classVm.addClass(c) else classVm.updateClass(c)
+                classSheet = null
+            },
+            onDelete = request.item?.let { c -> { classVm.deleteClass(c); classSheet = null } }
+        )
+    }
+}
+
+@Composable
+fun NudgeBottomBar(current: String?, onNavigate: (String) -> Unit, onAdd: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .fillMaxWidth()
+            .height(66.dp)
+            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.25f))
+            .clip(RoundedCornerShape(24.dp))
+            .background(NC.nav)
+            .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BarItem(Icons.Rounded.Home, "Home", current == "home") { onNavigate("home") }
+        BarItem(Icons.Rounded.TaskAlt, "Tasks", current == "tasks") { onNavigate("tasks") }
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(RoundedCornerShape(17.dp))
+                .background(LightNudge.blue)
+                .bounceClick(onAdd),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = "New task", tint = Color.White, modifier = Modifier.size(28.dp))
+        }
+        BarItem(Icons.Rounded.CalendarMonth, "Calendar", current == "calendar") { onNavigate("calendar") }
+        BarItem(Icons.Rounded.AutoAwesome, "Study AI", current == "study") { onNavigate("study") }
+    }
+}
+
+@Composable
+private fun RowScope.BarItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    val pillColor by animateColorAsState(if (selected) NC.yellow else Color.Transparent, label = "barPill")
+    val iconColor by animateColorAsState(if (selected) LightNudge.ink else NC.navContent, label = "barIcon")
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable { onClick() }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier
+                .size(width = 44.dp, height = 28.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(pillColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            label,
+            fontSize = 10.5.sp,
+            color = if (selected) Color.White else NC.navContent,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ONBOARDING
+// ---------------------------------------------------------------------------
+
+@Composable
+fun OnboardingScreen(onDone: (String, String) -> Unit) {
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var city by rememberSaveable { mutableStateOf("") }
+
+    BackHandler(enabled = step > 0) { step-- }
+
+    AnimatedContent(
+        targetState = step,
+        transitionSpec = {
+            if (targetState > initialState) {
+                (slideInHorizontally(tween(320)) { it } + fadeIn()) togetherWith (slideOutHorizontally(tween(320)) { -it / 3 } + fadeOut())
+            } else {
+                (slideInHorizontally(tween(320)) { -it } + fadeIn()) togetherWith (slideOutHorizontally(tween(320)) { it / 3 } + fadeOut())
+            }
+        },
+        label = "onboardingStep"
+    ) { s ->
+        when (s) {
+            0 -> WelcomeStep(onStart = { step = 1 })
+            1 -> QuestionStep(
+                step = 1,
+                emoji = "👋",
+                title = "What should we call you?",
+                subtitle = "Nudge will use it to cheer you on.",
+                value = name,
+                onValueChange = { name = it.take(24) },
+                placeholder = "Your name",
+                button = "Continue",
+                capitalization = KeyboardCapitalization.Words,
+                onBack = { step = 0 },
+                onNext = { step = 2 }
+            )
+            else -> QuestionStep(
+                step = 2,
+                emoji = "📍",
+                title = "Where do you study, ${name.trim().ifBlank { "friend" }}?",
+                subtitle = "Your city is used for the weather and rain alerts before class.",
+                value = city,
+                onValueChange = { city = it.take(40) },
+                placeholder = "City (e.g. Manila)",
+                button = "Let's go!",
+                capitalization = KeyboardCapitalization.Words,
+                onBack = { step = 1 },
+                onNext = { onDone(name, city) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun WelcomeStep(onStart: () -> Unit) {
+    SystemBarIcons(lightIcons = true)
+    val brand = LightNudge.blue
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(brand)
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(Color.White.copy(alpha = 0.07f), radius = size.width * 0.42f, center = Offset(size.width * 0.95f, size.height * 0.08f))
+            drawCircle(Color.White.copy(alpha = 0.06f), radius = size.width * 0.28f, center = Offset(size.width * 0.02f, size.height * 0.46f))
+            drawCircle(LightNudge.yellow.copy(alpha = 0.18f), radius = size.width * 0.12f, center = Offset(size.width * 0.86f, size.height * 0.62f))
+        }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 26.dp, vertical = 20.dp)
+        ) {
+            Spacer(Modifier.weight(0.9f))
+            NudgeWordmark(tint = Color.White, height = 76.dp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Your gentle push to get things done.",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 17.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.weight(1f))
+            listOf(
+                "📚" to "Track tasks, exams and projects",
+                "🗓️" to "Know your next class at a glance",
+                "⏱️" to "Focus timer + AI study buddy"
+            ).forEach { (emoji, text) ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(emoji, fontSize = 18.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(text, color = Color.White, fontSize = 15.sp)
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            PrimaryButton(
+                "Get started",
+                color = LightNudge.yellow,
+                textColor = LightNudge.ink,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                onClick = onStart
+            )
+            Spacer(Modifier.height(14.dp))
+            StepDots(current = 0, active = Color.White, inactive = Color.White.copy(alpha = 0.4f))
+        }
+    }
+}
+
+@Composable
+private fun StepDots(current: Int, active: Color, inactive: Color) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        repeat(3) { i ->
+            val width by animateFloatAsState(if (i == current) 22f else 8f, label = "dot")
+            Box(
+                Modifier
+                    .padding(horizontal = 3.dp)
+                    .size(width = width.dp, height = 8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (i == current) active else inactive)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuestionStep(
+    step: Int,
+    emoji: String,
+    title: String,
+    subtitle: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    button: String,
+    capitalization: KeyboardCapitalization,
+    onBack: () -> Unit,
+    onNext: () -> Unit
+) {
+    val canContinue = value.isNotBlank()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(NC.bg)
+            .systemBarsPadding()
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconSquareButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.width(80.dp)) { StepDots(current = step, active = NC.blue, inactive = NC.line) }
+        }
+        Spacer(Modifier.height(36.dp))
+        Box(
+            Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(NC.blue),
+            contentAlignment = Alignment.Center
+        ) {
+            NudgeMark(tint = Color.White, size = 36.dp)
+        }
+        Spacer(Modifier.height(24.dp))
+        Text("$emoji  $title", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 34.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(subtitle, fontSize = 15.sp, color = NC.muted)
+        Spacer(Modifier.height(24.dp))
+        FieldBox(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = placeholder,
+            big = true,
+            imeAction = ImeAction.Done,
+            capitalization = capitalization,
+            onDone = { if (canContinue) onNext() }
+        )
+        Spacer(Modifier.weight(1f))
+        PrimaryButton(
+            button,
+            enabled = canContinue,
+            icon = Icons.AutoMirrored.Rounded.ArrowForward,
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            onClick = onNext
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HOME
+// ---------------------------------------------------------------------------
+
+fun classCountdown(start: LocalDateTime, end: LocalDateTime, now: LocalDateTime): String {
+    if (!now.isBefore(start)) return "Now · until ${formatMinutesOfDay(end.hour * 60 + end.minute)}"
+    val minutes = ChronoUnit.MINUTES.between(now, start)
+    return when {
+        minutes < 60 -> "in ${maxOf(minutes, 1)} min"
+        start.toLocalDate() == now.toLocalDate() -> "in ${minutes / 60}h ${minutes % 60}m"
+        start.toLocalDate() == now.toLocalDate().plusDays(1) -> "Tomorrow"
+        else -> start.dayOfWeek.getDisplayName(JTextStyle.SHORT, Locale.US)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
-    navController: NavController,
-    taskViewModel: TaskViewModel,
-    classViewModel: ClassViewModel,
-    weatherViewModel: WeatherViewModel,
-    userName: String,
-    userCity: String,
-    onAddClassClick: () -> Unit
+    profile: Profile,
+    tasks: List<TaskWithSubtasks>,
+    classes: List<ClassSchedule>,
+    stats: UserStats,
+    weather: WeatherUiState,
+    focusVm: FocusViewModel,
+    onToggle: (Task) -> Unit,
+    onEdit: (TaskWithSubtasks) -> Unit,
+    onOpen: (String) -> Unit,
+    onGoTab: (String) -> Unit,
+    onAddClass: () -> Unit,
+    onEditClass: (ClassSchedule) -> Unit,
+    onFocus: (Task?) -> Unit
 ) {
-    val taskList by taskViewModel.tasks.collectAsStateWithLifecycle()
-    val classList by classViewModel.classes.collectAsStateWithLifecycle()
-    val userStats by taskViewModel.userStats.collectAsStateWithLifecycle()
-    val weatherUiState by weatherViewModel.uiState.collectAsStateWithLifecycle()
+    val now = rememberNow()
+    val today = now.toLocalDate()
+    val activeGroups = setOf(TaskGroup.TODAY, TaskGroup.OVERDUE)
+    val pending = tasks.filter { !it.task.isCompleted }
+    val remainingToday = pending.count { groupOf(it.task, now) in activeGroups }
+    val completedToday = tasks.count { t -> t.task.isCompleted && t.task.completedAt?.toZoned(now.zone)?.toLocalDate() == today }
+    val totalToday = remainingToday + completedToday
+    val progress = if (totalToday == 0) 0f else completedToday.toFloat() / totalToday
+    val dueSoon = pending.sortedWith(compareBy(nullsLast()) { it.task.dueAt }).take(3)
+    val next = nextClass(classes, now.toLocalDateTime())
+    val streak = visibleStreak(stats, today.toEpochDay())
+    val dayAhead = now.plusHours(24).toInstant().toEpochMilli()
+    val alerts = pending.filter { it.task.dueAt != null && it.task.dueAt <= dayAhead }.sortedBy { it.task.dueAt }
+    val focus by focusVm.state.collectAsStateWithLifecycle()
+    var showBell by remember { mutableStateOf(false) }
 
-    val pendingCount = taskList.count { !it.isCompleted }
-    val doneCount = taskList.count { it.isCompleted }
-    val upcomingTasks = taskList.filter { !it.isCompleted }.take(3)
-    val streak = userStats?.currentStreak ?: 1
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = BarSpace)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                NudgeWordmark(tint = NC.blue, height = 30.dp)
+                Spacer(Modifier.weight(1f))
+                IconSquareButton(Icons.Rounded.NotificationsNone, "Reminders", badge = alerts.isNotEmpty()) { showBell = true }
+                Spacer(Modifier.width(8.dp))
+                Avatar(profile.name, size = 42.dp) { onOpen("me") }
+            }
+        }
+        item {
+            Column(Modifier.padding(top = 18.dp)) {
+                Text(formatLongDate(today), color = NC.muted, fontSize = 13.sp)
+                Spacer(Modifier.height(2.dp))
+                Text("Hey ${profile.name}! 👋", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 31.sp)
+                Text(
+                    buildAnnotatedString {
+                        if (remainingToday > 0) {
+                            withStyle(SpanStyle(color = NC.blue)) { append("$remainingToday ${if (remainingToday == 1) "task" else "tasks"}") }
+                            append(" left for today")
+                        } else if (completedToday > 0) {
+                            append("All done for today 🎉")
+                        } else {
+                            append("Nothing due today ✨")
+                        }
+                    },
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = NC.ink,
+                    lineHeight = 31.sp
+                )
+            }
+        }
+        if (focus.running) {
+            item {
+                Row(
+                    Modifier
+                        .padding(top = 14.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(NC.lavender)
+                        .clickable { onOpen("focus/${focus.taskId ?: -1}") }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("⏱️", fontSize = 16.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "${focus.mode.label} · ${formatClock(focus.remainingSec)} left",
+                        color = NC.lavenderInk,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = NC.lavenderInk, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BentoTile(NC.blue, Modifier.weight(1f).height(236.dp), onClick = { onGoTab("tasks") }) {
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Today's progress", color = NC.onBlue.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.weight(1f))
+                        ProgressRing(progress, 108.dp, 11.dp, track = Color.White.copy(alpha = 0.22f), color = NC.yellow) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(if (totalToday == 0) "—" else "${(progress * 100).toInt()}%", color = NC.onBlue, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("$completedToday of $totalToday", color = NC.onBlue.copy(alpha = 0.8f), fontSize = 11.sp)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            when {
+                                totalToday == 0 -> "Free day ✨"
+                                progress >= 1f -> "All done! 🎉"
+                                progress >= 0.5f -> "Almost there! ✨"
+                                else -> "You've got this 💪"
+                            },
+                            color = NC.onBlue,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BentoTile(NC.butter, Modifier.fillMaxWidth().height(112.dp), onClick = { onOpen("weather") }) {
+                        Text(if (weather.hasData) weatherEmoji(weather.icon) else "⛅", fontSize = 26.sp, modifier = Modifier.align(Alignment.TopEnd))
+                        Column {
+                            Text(weather.city.ifBlank { profile.city }, color = NC.butterInk, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 34.dp))
+                            Text(weather.temp?.let { "$it°" } ?: "--°", color = NC.ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                when {
+                                    weather.missingKey -> "Tap to set up"
+                                    weather.isLoading && !weather.hasData -> "Loading…"
+                                    weather.error != null && !weather.hasData -> "Can't load"
+                                    weather.nextRain != null -> "☂ Rain at ${formatTime(weather.nextRain!!.time, now.zone)}"
+                                    else -> weather.condition
+                                },
+                                color = NC.butterInk,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    BentoTile(NC.peach, Modifier.fillMaxWidth().height(112.dp), onClick = { onOpen("me") }) {
+                        Text("🔥", fontSize = 26.sp, modifier = Modifier.align(Alignment.TopEnd))
+                        Column {
+                            Text("Streak", color = NC.peachInk, fontSize = 12.sp)
+                            Text("$streak ${if (streak == 1) "day" else "days"}", color = NC.ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Best: ${stats.longestStreak}", color = NC.peachInk, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(12.dp))
+            if (next != null) {
+                val (cls, start) = next
+                val end = start.toLocalDate().atStartOfDay().plusMinutes(cls.endMinutes.toLong())
+                val swatch = classSwatch(cls.colorIndex)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(NC.mint)
+                        .combinedClickable(onClick = { onGoTab("calendar") }, onLongClick = { onEditClass(cls) })
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        Modifier
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(NC.surface)
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        val label = formatMinutesOfDay(cls.startMinutes)
+                        Text(label.substringBefore(" "), color = NC.mintInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(label.substringAfter(" "), color = NC.mintInk.copy(alpha = 0.8f), fontSize = 10.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${swatch.emoji} ${cls.subjectName}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            listOf(cls.room, if (!now.toLocalDateTime().isBefore(start)) "in class now" else "next class").filter { it.isNotBlank() }.joinToString(" · "),
+                            color = NC.mintInk,
+                            fontSize = 12.sp,
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Pill(classCountdown(start, end, now.toLocalDateTime()), NC.mintInk, NC.mint)
+                }
+            } else {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(NC.mint)
+                        .clickable { onAddClass() }
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🏫", fontSize = 24.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("No classes yet", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
+                        Text("Add your schedule to see your next class here", color = NC.mintInk, fontSize = 12.sp)
+                    }
+                    Pill("+ Add", NC.mintInk, NC.mint)
+                }
+            }
+        }
+        item {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(NC.lavender)
+                    .clickable { onFocus(null) }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("⏱️", fontSize = 24.sp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Start a focus session", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
+                    Text("25 minutes, no distractions", color = NC.lavenderInk, fontSize = 12.sp)
+                }
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = NC.lavenderInk)
+            }
+        }
+        item {
+            SectionHeader("Due soon", action = if (pending.isNotEmpty()) "See all" else null, onAction = { onGoTab("tasks") })
+        }
+        if (dueSoon.isEmpty()) {
+            item {
+                EmptyState(
+                    "🥳",
+                    if (tasks.isEmpty()) "No tasks yet" else "Nothing pending",
+                    if (tasks.isEmpty()) "Tap the + button to add your first task." else "You're all caught up. Enjoy the free time!"
+                )
+            }
+        } else {
+            items(dueSoon, key = { it.task.id }) { item ->
+                TaskRow(
+                    item = item,
+                    now = now,
+                    onToggle = { onToggle(item.task) },
+                    onClick = { onEdit(item) },
+                    onFocus = { onFocus(item.task) },
+                    modifier = Modifier.animateItem().padding(bottom = 8.dp)
+                )
+            }
+        }
+    }
 
-    val greetingText = if (pendingCount > 0) "You've got $pendingCount things to do." else "You're all caught up! 🎉"
+    if (showBell) {
+        ModalBottomSheet(
+            onDismissRequest = { showBell = false },
+            containerColor = NC.bg,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 28.dp)) {
+                Text("Coming up", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink)
+                Text("Overdue and due in the next 24 hours", fontSize = 13.sp, color = NC.muted)
+                Spacer(Modifier.height(14.dp))
+                if (alerts.isEmpty()) {
+                    EmptyState("🔕", "All quiet", "Nothing is due in the next 24 hours.")
+                } else {
+                    alerts.forEach { item ->
+                        val swatch = categoryStyle(item.task.category)
+                        val overdue = (item.task.dueAt ?: 0L) < now.toInstant().toEpochMilli()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(NC.surface)
+                                .clickable { showBell = false; onEdit(item) }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
+                                Text(swatch.emoji, fontSize = 17.sp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(item.task.title, fontWeight = FontWeight.SemiBold, color = NC.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("🔔 ${reminderLabel(item.task.reminderMinutes)}", color = NC.muted, fontSize = 12.sp)
+                            }
+                            Pill(
+                                relativeDue(item.task.dueAt!!, now),
+                                if (overdue) NC.pink else NC.blueSoft,
+                                if (overdue) NC.pinkInk else NC.blue
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
-    LaunchedEffect(userCity) {
-        weatherViewModel.fetchWeatherForCity(userCity)
+// ---------------------------------------------------------------------------
+// TASKS
+// ---------------------------------------------------------------------------
+
+private val TaskFilters = listOf("All", "Today", "Upcoming", "Exams", "Done")
+private val SortOptions = listOf("Due date", "Priority", "A–Z")
+
+private fun groupTitle(group: TaskGroup): String = when (group) {
+    TaskGroup.OVERDUE -> "Overdue"
+    TaskGroup.TODAY -> "Today"
+    TaskGroup.UPCOMING -> "Upcoming"
+    TaskGroup.NO_DATE -> "No date"
+    TaskGroup.DONE -> "Done"
+}
+
+private fun taskComparator(sort: String): Comparator<TaskWithSubtasks> {
+    val byDue = compareBy<TaskWithSubtasks, Long?>(nullsLast()) { it.task.dueAt }
+    return when (sort) {
+        "Priority" -> compareBy<TaskWithSubtasks> { Priorities.indexOf(it.task.priority).let { i -> if (i < 0) 1 else i } }.then(byDue)
+        "A–Z" -> compareBy { it.task.title.lowercase() }
+        else -> byDue.thenBy { Priorities.indexOf(it.task.priority) }
+    }
+}
+
+@Composable
+fun TasksScreen(
+    tasks: List<TaskWithSubtasks>,
+    onToggle: (Task) -> Unit,
+    onDelete: (TaskWithSubtasks) -> Unit,
+    onEdit: (TaskWithSubtasks) -> Unit,
+    onFocus: (Task?) -> Unit,
+    onSubtask: (Subtask, Boolean) -> Unit,
+    onAdd: () -> Unit
+) {
+    var filter by rememberSaveable { mutableStateOf("All") }
+    var sort by rememberSaveable { mutableStateOf("Due date") }
+    var sortMenu by remember { mutableStateOf(false) }
+    val now = rememberNow()
+
+    val total = tasks.size
+    val done = tasks.count { it.task.isCompleted }
+    val comparator = taskComparator(sort)
+
+    val visibleGroups: List<TaskGroup> = when (filter) {
+        "Today" -> listOf(TaskGroup.OVERDUE, TaskGroup.TODAY)
+        "Upcoming" -> listOf(TaskGroup.UPCOMING)
+        "Done" -> listOf(TaskGroup.DONE)
+        "Exams" -> listOf(TaskGroup.OVERDUE, TaskGroup.TODAY, TaskGroup.UPCOMING, TaskGroup.NO_DATE)
+        else -> listOf(TaskGroup.OVERDUE, TaskGroup.TODAY, TaskGroup.UPCOMING, TaskGroup.NO_DATE, TaskGroup.DONE)
+    }
+    val source = if (filter == "Exams") tasks.filter { it.task.category == "Exam" } else tasks
+    val sections = visibleGroups.mapNotNull { group ->
+        val items = source.filter { groupOf(it.task, now) == group }.let { list ->
+            if (group == TaskGroup.DONE) list.sortedByDescending { it.task.completedAt ?: 0L } else list.sortedWith(comparator)
+        }
+        if (items.isEmpty()) null else group to items
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(NudgeBackground),
-        contentPadding = PaddingValues(bottom = 16.dp)
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = BarSpace)
     ) {
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(NudgeBlue, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-                    .padding(24.dp)
-            ) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            ScreenTitle("My Tasks") {
+                Box {
+                    IconSquareButton(Icons.AutoMirrored.Rounded.Sort, "Sort") { sortMenu = true }
+                    DropdownMenu(
+                        expanded = sortMenu,
+                        onDismissRequest = { sortMenu = false },
+                        containerColor = NC.surface,
+                        shape = RoundedCornerShape(16.dp)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.nudge_wordmark_white),
-                            contentDescription = "Nudge Wordmark",
-                            modifier = Modifier.height(26.dp).clip(RoundedCornerShape(4.dp))
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Outlined.CalendarMonth,
-                                contentDescription = "Calendar",
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clickable { navController.navigate("calendar") }
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Icon(Icons.Default.Notifications, contentDescription = "Notifications", tint = Color.White)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Text("Welcome back!", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp, fontFamily = Fredoka)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Hey $userName! 👋", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text("$streak 🔥", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                        }
-                    }
-                    Text(greetingText, color = Color.White, fontSize = 20.sp, fontFamily = Fredoka)
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.White.copy(alpha = 0.2f))
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.WbSunny, contentDescription = "Weather", tint = Color.White, modifier = Modifier.size(32.dp))
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(weatherUiState.temp, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                                Text("${weatherUiState.condition} • ${weatherUiState.city}", color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontFamily = Fredoka)
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .background(Color.White, RoundedCornerShape(16.dp))
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text("Feels like ${weatherUiState.feelsLike}", color = NudgeBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).offset(y = (-10).dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                StatCard(pendingCount.toString(), "Pending")
-                StatCard("0", "Due today")
-                StatCard(doneCount.toString(), "Done")
-            }
-        }
-
-        item {
-            Column(modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionTitle("Today's classes", Icons.Outlined.DateRange)
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = "Add Class",
-                        tint = NudgeBlue,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clickable { onAddClassClick() }
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (classList.isEmpty()) {
-                    Text("No classes today.", color = Color.Gray, fontSize = 14.sp, fontFamily = Fredoka)
-                } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(classList, key = { it.id }) { schedule ->
-                            ClassCard(
-                                time = "${schedule.startTime} - ${schedule.endTime}",
-                                title = schedule.subjectName,
-                                room = schedule.room
+                        Text("Sort by", color = NC.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        SortOptions.forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option, color = NC.ink, fontWeight = if (option == sort) FontWeight.SemiBold else FontWeight.Normal) },
+                                trailingIcon = { if (option == sort) Icon(Icons.Rounded.Check, null, tint = NC.blue) },
+                                onClick = { sort = option; sortMenu = false }
                             )
                         }
                     }
                 }
             }
         }
-
         item {
-            Column(modifier = Modifier.padding(24.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionTitle("Upcoming deadlines", Icons.AutoMirrored.Outlined.List)
-                    Text(
-                        "See all",
-                        color = NudgeBlue,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = Fredoka,
-                        modifier = Modifier.clickable { navController.navigate("tasks") }
-                    )
+            Column(
+                Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(NC.surface)
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$done of $total done", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (total == 0) "No tasks yet" else "${(done * 100 / total)}%", color = NC.muted, fontSize = 13.sp)
                 }
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (upcomingTasks.isEmpty()) {
-                    Text("No upcoming deadlines. Enjoy your free time! 🥳", color = Color.Gray, fontSize = 14.sp, fontFamily = Fredoka)
-                } else {
-                    upcomingTasks.forEach { task ->
-                        DeadlineCard(
-                            title = task.title,
-                            tag = task.category,
-                            time = task.deadline,
-                            tagBg = when (task.category) {
-                                "Exam" -> NudgeRedLight
-                                "Project" -> NudgeGreenLight
-                                else -> NudgeYellowLight
-                            },
-                            tagText = when (task.category) {
-                                "Exam" -> NudgeRed
-                                "Project" -> NudgeGreen
-                                else -> NudgeYellow
-                            }
-                        )
-                    }
+                Spacer(Modifier.height(9.dp))
+                val animated by animateFloatAsState(if (total == 0) 0f else done.toFloat() / total, tween(700), label = "bar")
+                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)).background(NC.blueSoft)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(animated).clip(RoundedCornerShape(6.dp)).background(NC.blue))
                 }
             }
         }
-
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .background(NudgeDarkBrown, RoundedCornerShape(16.dp))
-                    .clickable { navController.navigate("study") }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = "AI", tint = NudgeBlue)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text("Stuck on a topic?", color = Color.White, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                    Text("Ask your AI study buddy anything", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, fontFamily = Fredoka)
-                }
-            }
-        }
-    }
-}
-
-// --- TASKS SCREEN ---
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun TasksScreen(
-    viewModel: TaskViewModel,
-    onAddTaskClick: () -> Unit,
-    onEditTask: (Task) -> Unit,
-    onStartFocus: (Task) -> Unit,
-    onShowUndoSnackbar: (Task) -> Unit
-) {
-    var selectedFilter by remember { mutableStateOf("All") }
-    var sortBy by remember { mutableStateOf("Due Date") }
-
-    val filters = listOf("All", "Pending", "Done", "Assignment", "Project")
-    val sortOptions = listOf("Due Date", "Priority", "Alphabetical")
-
-    val taskList by viewModel.tasks.collectAsStateWithLifecycle()
-
-    val totalTasks = taskList.size
-    val completedTasks = taskList.count { it.isCompleted }
-    val progress = if (totalTasks > 0) completedTasks.toFloat() / totalTasks else 0f
-
-    val filteredTasks = taskList.filter { task ->
-        when (selectedFilter) {
-            "All" -> true
-            "Pending" -> !task.isCompleted
-            "Done" -> task.isCompleted
-            else -> task.category == selectedFilter
-        }
-    }.sortedWith { a, b ->
-        when (sortBy) {
-            "Priority" -> {
-                val priorityMap = mapOf("High" to 1, "Medium" to 2, "Low" to 3)
-                (priorityMap[a.priority] ?: 2).compareTo(priorityMap[b.priority] ?: 2)
-            }
-            "Alphabetical" -> a.title.compareTo(b.title, ignoreCase = true)
-            else -> a.deadline.compareTo(b.deadline)
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize().background(NudgeBackground)) {
-        Column(modifier = Modifier.padding(24.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("$completedTasks / $totalTasks completed", color = Color.Gray, fontSize = 14.sp, fontFamily = Fredoka)
-                    Text("My Tasks", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = NudgeDarkBrown, fontFamily = Fredoka)
-                }
-                NudgeLogo()
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Progress Bar
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = NudgeBlue,
-                trackColor = NudgeLightBlue
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Filter Chips
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filters) { filter ->
-                    FilterChip(
-                        selected = selectedFilter == filter,
-                        onClick = { selectedFilter = filter },
-                        label = { Text(filter, fontFamily = Fredoka) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NudgeBlue,
-                            selectedLabelColor = Color.White,
-                            containerColor = Color.White
-                        ),
-                        border = null
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Sort Selector
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            LazyRow(
+                modifier = Modifier.padding(top = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Sort by:", fontSize = 12.sp, color = Color.Gray, fontFamily = Fredoka)
-                sortOptions.forEach { option ->
-                    Box(
-                        modifier = Modifier
-                            .background(if (sortBy == option) NudgeLightBlue else Color.Transparent, RoundedCornerShape(12.dp))
-                            .clickable { sortBy = option }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            option,
-                            fontSize = 12.sp,
-                            color = if (sortBy == option) NudgeBlue else Color.Gray,
-                            fontWeight = if (sortBy == option) FontWeight.Bold else FontWeight.Normal,
-                            fontFamily = Fredoka
-                        )
-                    }
-                }
+                items(TaskFilters) { f -> NudgeChip(f, selected = filter == f) { filter = f } }
             }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (filteredTasks.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 48.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Outlined.Assignment, contentDescription = null, modifier = Modifier.size(64.dp), tint = Color.LightGray)
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("No tasks yet! Tap + to add one.", color = Color.Gray, fontSize = 14.sp, fontFamily = Fredoka)
-                    }
-                }
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(filteredTasks, key = { it.id }) { task ->
-                        val dismissState = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { value ->
-                                when (value) {
-                                    SwipeToDismissBoxValue.StartToEnd -> {
-                                        viewModel.toggleTaskCompletion(task)
-                                        false
-                                    }
-                                    SwipeToDismissBoxValue.EndToStart -> {
-                                        viewModel.deleteTask(task)
-                                        onShowUndoSnackbar(task)
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            }
-                        )
-
-                        SwipeToDismissBox(
-                            state = dismissState,
-                            backgroundContent = {
-                                val color by animateColorAsState(
-                                    when (dismissState.targetValue) {
-                                        SwipeToDismissBoxValue.StartToEnd -> NudgeBlue
-                                        SwipeToDismissBoxValue.EndToStart -> NudgeRed
-                                        else -> Color.Transparent
-                                    },
-                                    label = "SwipeBackground"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(color, RoundedCornerShape(16.dp))
-                                        .padding(horizontal = 20.dp),
-                                    contentAlignment = if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
-                                ) {
-                                    if (dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd) {
-                                        Icon(Icons.Default.Check, contentDescription = "Complete", tint = Color.White)
-                                    } else if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.White)
-                                    }
-                                }
-                            },
-                            content = {
-                                TaskListItem(
-                                    task = task,
-                                    onToggleComplete = { viewModel.toggleTaskCompletion(task) },
-                                    onDelete = {
-                                        viewModel.deleteTask(task)
-                                        onShowUndoSnackbar(task)
-                                    },
-                                    onStartFocus = { onStartFocus(task) },
-                                    onEditTask = { onEditTask(task) }
-                                )
-                            }
-                        )
-                    }
+        }
+        if (sections.isEmpty()) {
+            item {
+                Spacer(Modifier.height(18.dp))
+                when (filter) {
+                    "Done" -> EmptyState("🌱", "Nothing finished yet", "Swipe a task to the right to mark it done.")
+                    "Today" -> EmptyState("☀️", "Nothing due today", "Enjoy the breathing room, or plan ahead.", action = "Add a task", onAction = onAdd)
+                    "Exams" -> EmptyState("📚", "No exams coming up", "Add an exam so Nudge can remind you to review.", action = "Add exam", onAction = onAdd)
+                    else -> EmptyState("📝", "No tasks here", "Tap + to add assignments, exams and projects.", action = "Add a task", onAction = onAdd)
                 }
             }
         }
-
-        FloatingActionButton(
-            onClick = onAddTaskClick,
-            containerColor = NudgeBlue,
-            contentColor = Color.White,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp)
-        ) {
-            Icon(Icons.Default.Add, contentDescription = "Add Task")
-        }
-    }
-}
-
-// --- CALENDAR SCREEN ---
-@Composable
-fun CalendarScreen(taskViewModel: TaskViewModel, navController: NavController) {
-    val taskList by taskViewModel.tasks.collectAsStateWithLifecycle()
-    var selectedDay by remember { mutableStateOf(18) }
-
-    val daysInMonth = (1..31).toList()
-
-    Column(modifier = Modifier.fillMaxSize().background(NudgeBackground).padding(24.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Default.ArrowBack,
-                contentDescription = "Back",
-                modifier = Modifier.clickable { navController.popBackStack() }
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            Text("October 2026", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = NudgeDarkBrown, fontFamily = Fredoka)
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(7),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.height(260.dp)
-        ) {
-            items(daysInMonth) { day ->
-                val isSelected = day == selectedDay
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(if (isSelected) NudgeBlue else Color.White, CircleShape)
-                        .clickable { selectedDay = day },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "$day",
-                        color = if (isSelected) Color.White else NudgeDarkBrown,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        fontFamily = Fredoka
-                    )
-                }
+        sections.forEach { (group, items) ->
+            item(key = "header-$group") {
+                SectionHeader(groupTitle(group), count = items.size, modifier = Modifier.animateItem())
+            }
+            items(items, key = { it.task.id }) { item ->
+                SwipeTaskRow(
+                    item = item,
+                    now = now,
+                    onToggle = { onToggle(item.task) },
+                    onDelete = { onDelete(item) },
+                    onClick = { onEdit(item) },
+                    onFocus = { onFocus(item.task) },
+                    onSubtask = onSubtask,
+                    modifier = Modifier.animateItem().padding(bottom = 8.dp)
+                )
             }
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        SectionTitle("Tasks for Oct $selectedDay", Icons.Outlined.CheckCircle)
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val dayTasks = taskList.filter { !it.isCompleted }
-        if (dayTasks.isEmpty()) {
-            Text("No tasks scheduled for this day.", color = Color.Gray, fontSize = 14.sp, fontFamily = Fredoka)
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(dayTasks) { task ->
-                    DeadlineCard(
-                        title = task.title,
-                        tag = task.category,
-                        time = task.deadline,
-                        tagBg = NudgeLightBlue,
-                        tagText = NudgeBlue
-                    )
-                }
+        if (tasks.isNotEmpty() && sections.isNotEmpty()) {
+            item {
+                Text(
+                    "Swipe right to finish · left to delete",
+                    color = NC.muted,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
             }
         }
     }
 }
 
-// --- FOCUS MODE (POMODORO) DIALOG ---
 @Composable
-fun FocusModeDialog(
-    task: Task,
-    onDismiss: () -> Unit,
-    onCompleteSession: (Long) -> Unit
+fun SwipeTaskRow(
+    item: TaskWithSubtasks,
+    now: ZonedDateTime,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+    onFocus: () -> Unit,
+    onSubtask: (Subtask, Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    var timeLeftSeconds by remember { mutableStateOf(1500) }
-    var isRunning by remember { mutableStateOf(true) }
+    val currentToggle by rememberUpdatedState(onToggle)
+    val currentDelete by rememberUpdatedState(onDelete)
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> { currentToggle(); false }
+                SwipeToDismissBoxValue.EndToStart -> { currentDelete(); true }
+                else -> false
+            }
+        },
+        positionalThreshold = { it * 0.35f }
+    )
+    SwipeToDismissBox(
+        state = state,
+        modifier = modifier,
+        backgroundContent = {
+            val direction = state.dismissDirection
+            val bg = when (direction) {
+                SwipeToDismissBoxValue.StartToEnd -> NC.mint
+                SwipeToDismissBoxValue.EndToStart -> NC.pink
+                else -> Color.Transparent
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(bg)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (item.task.isCompleted) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.Check, null, tint = NC.mintInk)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (item.task.isCompleted) "Not done" else "Done", color = NC.mintInk, fontWeight = FontWeight.SemiBold)
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Delete", color = NC.pinkInk, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Rounded.DeleteOutline, null, tint = NC.pinkInk)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    ) {
+        TaskRow(item = item, now = now, onToggle = onToggle, onClick = onClick, onFocus = onFocus, onSubtask = onSubtask)
+    }
+}
 
-    LaunchedEffect(isRunning, timeLeftSeconds) {
-        if (isRunning && timeLeftSeconds > 0) {
-            delay(1000L)
-            timeLeftSeconds--
-        } else if (timeLeftSeconds == 0) {
-            onCompleteSession(25)
+@Composable
+fun TaskRow(
+    item: TaskWithSubtasks,
+    now: ZonedDateTime,
+    onToggle: () -> Unit,
+    onClick: () -> Unit,
+    onFocus: () -> Unit,
+    modifier: Modifier = Modifier,
+    onSubtask: ((Subtask, Boolean) -> Unit)? = null
+) {
+    val task = item.task
+    val swatch = categoryStyle(task.category)
+    val (_, priorityInk) = priorityStyle(task.priority)
+    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
+    val steps = item.subtasks.sortedBy { it.position }
+    val stepsDone = steps.count { it.done }
+    val textColor by animateColorAsState(if (task.isCompleted) NC.muted else NC.ink, label = "taskText")
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(NC.surface)
+            .clickable { onClick() }
+            .padding(start = 4.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundCheck(task.isCompleted, onToggle = onToggle, color = if (task.isCompleted) NC.mintInk else NC.blue)
+            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Text(
+                    task.title,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = textColor,
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(priorityInk))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${swatch.emoji} " + listOf(task.subject, task.category).filter { it.isNotBlank() }.joinToString(" · "),
+                        color = NC.muted,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (steps.isNotEmpty()) {
+                    Text(
+                        "${if (expanded) "▾" else "▸"} $stepsDone of ${steps.size} steps",
+                        color = NC.blue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { expanded = !expanded }
+                            .padding(vertical = 2.dp, horizontal = 2.dp)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                val due = task.dueAt
+                if (due != null && !task.isCompleted) {
+                    val group = groupOf(task, now)
+                    val (bg, fg) = when (group) {
+                        TaskGroup.OVERDUE -> NC.pink to NC.pinkInk
+                        TaskGroup.TODAY -> NC.butter to NC.butterInk
+                        else -> NC.surfaceAlt to NC.muted
+                    }
+                    Pill(relativeDue(due, now), bg, fg)
+                } else if (task.isCompleted && task.studyDuration > 0) {
+                    Pill("⏱ ${task.studyDuration}m", NC.lavender, NC.lavenderInk)
+                }
+                if (!task.isCompleted) {
+                    Box(
+                        Modifier
+                            .padding(top = 4.dp)
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable { onFocus() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Rounded.PlayCircle, contentDescription = "Focus on this task", tint = NC.blue, modifier = Modifier.size(24.dp))
+                    }
+                }
+            }
+        }
+        AnimatedVisibility(visible = expanded && steps.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(Modifier.padding(start = 40.dp, bottom = 4.dp)) {
+                steps.forEach { step ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = onSubtask != null) { onSubtask?.invoke(step, !step.done) }
+                            .padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val c by animateColorAsState(if (step.done) NC.mintInk else NC.line, label = "step")
+                        Box(
+                            Modifier.size(18.dp).clip(RoundedCornerShape(6.dp)).background(if (step.done) c else Color.Transparent)
+                                .border(2.dp, c, RoundedCornerShape(6.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (step.done) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            step.title,
+                            fontSize = 13.sp,
+                            color = if (step.done) NC.muted else NC.ink,
+                            textDecoration = if (step.done) TextDecoration.LineThrough else null
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ADD / EDIT TASK SHEET
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TaskSheet(
+    initial: TaskWithSubtasks?,
+    presetDate: LocalDate?,
+    onDismiss: () -> Unit,
+    onSave: (Task, List<Subtask>) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    val zone = ZoneId.systemDefault()
+    val start = initial?.task
+    val startDue = start?.dueAt?.toZoned(zone)
+    var title by remember { mutableStateOf(start?.title ?: "") }
+    var subject by remember { mutableStateOf(start?.subject ?: "") }
+    var category by remember { mutableStateOf(start?.category ?: "Assignment") }
+    var priority by remember { mutableStateOf(start?.priority ?: "Medium") }
+    var date by remember { mutableStateOf(startDue?.toLocalDate() ?: presetDate) }
+    var time by remember { mutableStateOf(startDue?.toLocalTime() ?: LocalTime.of(23, 59)) }
+    var reminder by remember { mutableStateOf(if (start != null) start.reminderMinutes else 60) }
+    val steps = remember { mutableStateListOf<Subtask>().apply { addAll(initial?.subtasks?.sortedBy { it.position } ?: emptyList()) } }
+    var newStep by remember { mutableStateOf("") }
+    var titleError by remember { mutableStateOf(false) }
+    var showDate by remember { mutableStateOf(false) }
+    var showTime by remember { mutableStateOf(false) }
+    var reminderMenu by remember { mutableStateOf(false) }
+    val today = LocalDate.now(zone)
+
+    fun addStep() {
+        val t = newStep.trim()
+        if (t.isNotEmpty()) {
+            steps.add(Subtask(taskId = start?.id ?: 0, title = t))
+            newStep = ""
         }
     }
 
-    val minutes = timeLeftSeconds / 60
-    val seconds = timeLeftSeconds % 60
-    val timeFormatted = String.format("%02d:%02d", minutes, seconds)
+    fun save() {
+        if (title.isBlank()) {
+            titleError = true
+            return
+        }
+        addStep()
+        val dueAt = date?.atTime(time)?.atZone(zone)?.toInstant()?.toEpochMilli()
+        val task = Task(
+            id = start?.id ?: 0,
+            title = title.trim(),
+            subject = subject.trim(),
+            category = category,
+            priority = priority,
+            dueAt = dueAt,
+            reminderMinutes = if (dueAt == null) null else reminder,
+            isCompleted = start?.isCompleted ?: false,
+            completedAt = start?.completedAt,
+            studyDuration = start?.studyDuration ?: 0L
+        )
+        onSave(task, steps.toList())
+    }
 
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = NC.bg,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = NC.line) }
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (start == null) "New task" else "Edit task", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, modifier = Modifier.weight(1f))
+                if (onDelete != null) {
+                    IconSquareButton(Icons.Rounded.DeleteOutline, "Delete task", bg = NC.pink, tint = NC.pinkInk, onClick = onDelete)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            FieldBox(
+                value = title,
+                onValueChange = { title = it; titleError = false },
+                placeholder = "What do you need to do?",
+                big = true,
+                isError = titleError
+            )
+            if (titleError) Text("Give your task a name", color = NC.pinkInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 6.dp))
+            Spacer(Modifier.height(8.dp))
+            FieldBox(value = subject, onValueChange = { subject = it }, placeholder = "Subject (e.g. Physics)", leading = "📘")
+
+            FieldLabel("Category")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Categories.forEach { c ->
+                    NudgeChip("${categoryStyle(c).emoji} $c", selected = category == c) { category = c }
+                }
+            }
+
+            FieldLabel("Priority")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Priorities.forEach { p ->
+                    val fg = priorityStyle(p).second
+                    val selected = priority == p
+                    Text(
+                        p,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) fg else NC.surface)
+                            .clickable { priority = p }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        color = if (selected) NC.surface else fg,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            FieldLabel("Due")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NudgeChip("Today", selected = date == today) { date = today }
+                NudgeChip("Tomorrow", selected = date == today.plusDays(1)) { date = today.plusDays(1) }
+                NudgeChip("No date", selected = date == null) { date = null }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectBox(
+                    text = date?.let { formatShortDate(it) } ?: "Pick a date",
+                    leading = "📅",
+                    muted = date == null,
+                    modifier = Modifier.weight(1f)
+                ) { showDate = true }
+                SelectBox(
+                    text = formatMinutesOfDay(time.hour * 60 + time.minute),
+                    leading = "🕐",
+                    muted = date == null,
+                    modifier = Modifier.weight(1f)
+                ) { showTime = true }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(NC.blueSoft)
+                        .clickable(enabled = date != null) { reminderMenu = true }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🔔", fontSize = 15.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Remind me", color = NC.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(
+                        if (date == null) "Set a date first" else reminderLabel(reminder),
+                        color = if (date == null) NC.muted else NC.blue,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp
+                    )
+                    if (date != null) Icon(Icons.Rounded.ExpandMore, null, tint = NC.blue)
+                }
+                DropdownMenu(
+                    expanded = reminderMenu,
+                    onDismissRequest = { reminderMenu = false },
+                    containerColor = NC.surface,
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    ReminderOptions.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(reminderLabel(option), color = NC.ink) },
+                            trailingIcon = { if (option == reminder) Icon(Icons.Rounded.Check, null, tint = NC.blue) },
+                            onClick = { reminder = option; reminderMenu = false }
+                        )
+                    }
+                }
+            }
+
+            FieldLabel("Steps (optional)")
+            steps.forEachIndexed { index, step ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(NC.surface)
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${index + 1}.", color = NC.muted, fontSize = 13.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        step.title,
+                        color = if (step.done) NC.muted else NC.ink,
+                        textDecoration = if (step.done) TextDecoration.LineThrough else null,
+                        fontSize = 14.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { steps.removeAt(index) }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Remove step", tint = NC.muted, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FieldBox(
+                    value = newStep,
+                    onValueChange = { newStep = it },
+                    placeholder = "Add a step…",
+                    leading = "➕",
+                    imeAction = ImeAction.Done,
+                    onDone = { addStep() },
+                    modifier = Modifier.weight(1f)
+                )
+                if (newStep.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    IconSquareButton(Icons.Rounded.Add, "Add step", bg = NC.blue, tint = NC.onBlue) { addStep() }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            PrimaryButton(
+                if (start == null) "Add task" else "Save changes",
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                onClick = { save() }
+            )
+        }
+    }
+
+    if (showDate) {
+        val initialMillis = (date ?: today).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                    showDate = false
+                }) { Text("OK", color = NC.blue, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { showDate = false }) { Text("Cancel", color = NC.muted) } },
+            colors = DatePickerDefaults.colors(containerColor = NC.surface)
+        ) {
+            DatePicker(
+                state = pickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = NC.surface,
+                    selectedDayContainerColor = NC.blue,
+                    todayDateBorderColor = NC.blue,
+                    todayContentColor = NC.blue
+                )
+            )
+        }
+    }
+
+    if (showTime) {
+        TimePickDialog(
+            initialMinutes = time.hour * 60 + time.minute,
+            onDismiss = { showTime = false },
+            onConfirm = { minutes ->
+                time = LocalTime.of(minutes / 60, minutes % 60)
+                if (date == null) date = today
+                showTime = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimePickDialog(initialMinutes: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+    val state = rememberTimePickerState(initialHour = initialMinutes / 60, initialMinute = initialMinutes % 60, is24Hour = false)
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text("Focus Session", fontWeight = FontWeight.Bold, fontSize = 20.sp, fontFamily = Fredoka)
-        },
+        containerColor = NC.surface,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text("Pick a time", color = NC.ink, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(task.title, fontWeight = FontWeight.Bold, color = NudgeDarkBrown, fontSize = 16.sp, fontFamily = Fredoka)
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(160.dp)
-                        .background(NudgeLightBlue, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(timeFormatted, fontSize = 36.sp, fontWeight = FontWeight.Bold, color = NudgeBlue, fontFamily = Fredoka)
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Button(
-                        onClick = { isRunning = !isRunning },
-                        colors = ButtonDefaults.buttonColors(containerColor = NudgeBlue)
-                    ) {
-                        Text(if (isRunning) "Pause" else "Resume", fontFamily = Fredoka)
-                    }
-                    OutlinedButton(
-                        onClick = { timeLeftSeconds = 1500; isRunning = false }
-                    ) {
-                        Text("Reset", fontFamily = Fredoka)
-                    }
-                }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TimePicker(
+                    state = state,
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = NC.surfaceAlt,
+                        selectorColor = NC.blue,
+                        containerColor = NC.surface,
+                        periodSelectorSelectedContainerColor = NC.blueSoft,
+                        periodSelectorSelectedContentColor = NC.blue,
+                        timeSelectorSelectedContainerColor = NC.blueSoft,
+                        timeSelectorSelectedContentColor = NC.blue,
+                        timeSelectorUnselectedContainerColor = NC.surfaceAlt,
+                        timeSelectorUnselectedContentColor = NC.ink,
+                        clockDialSelectedContentColor = Color.White,
+                        clockDialUnselectedContentColor = NC.ink
+                    )
+                )
             }
         },
         confirmButton = {
-            Button(
-                onClick = { onCompleteSession(25) },
-                colors = ButtonDefaults.buttonColors(containerColor = NudgeBlue)
-            ) {
-                Text("Finish Session", color = Color.White, fontFamily = Fredoka)
+            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
+                Text("OK", color = NC.blue, fontWeight = FontWeight.SemiBold)
             }
-        }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = NC.muted) } }
     )
 }
 
-// --- WEATHER SCREEN ---
+// ---------------------------------------------------------------------------
+// CALENDAR
+// ---------------------------------------------------------------------------
+
+private val monthTitleFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
+private val WeekOrder = listOf(
+    DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY,
+    DayOfWeek.FRIDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY
+)
+
+fun daysLabel(days: Int): String = when (days) {
+    ClassSchedule.WEEKDAYS -> "Weekdays"
+    0b1111111 -> "Every day"
+    0 -> "No days"
+    else -> WeekOrder.filter { days and dayBit(it) != 0 }.joinToString(", ") { it.getDisplayName(JTextStyle.SHORT, Locale.US) }
+}
+
 @Composable
-fun WeatherScreen(
-    userCity: String,
-    viewModel: WeatherViewModel = viewModel()
+fun CalendarScreen(
+    tasks: List<TaskWithSubtasks>,
+    classes: List<ClassSchedule>,
+    onEditTask: (TaskWithSubtasks) -> Unit,
+    onToggle: (Task) -> Unit,
+    onAddTask: (LocalDate) -> Unit,
+    onAddClass: () -> Unit,
+    onEditClass: (ClassSchedule) -> Unit
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    var month by remember { mutableStateOf(YearMonth.from(today)) }
+    var selected by remember { mutableStateOf(today) }
 
-    LaunchedEffect(userCity) {
-        viewModel.fetchWeatherForCity(userCity)
+    val tasksByDate = remember(tasks) {
+        tasks.filter { it.task.dueAt != null }.groupBy { it.task.dueAt!!.toZoned(zone).toLocalDate() }
     }
+    val dayTasks = tasksByDate[selected].orEmpty().sortedBy { it.task.dueAt }
+    val dayClasses = classes.filter { it.meetsOn(selected.dayOfWeek) }.sortedBy { it.startMinutes }
 
-    LazyColumn(modifier = Modifier.fillMaxSize().background(NudgeBackground)) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = BarSpace)
+    ) {
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(NudgeBlue, RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-                    .padding(24.dp)
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.LocationOn, contentDescription = "Location", tint = Color.White, modifier = Modifier.size(16.dp))
-                        Text(uiState.city, color = Color.White, fontSize = 14.sp, fontFamily = Fredoka)
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Icon(Icons.Outlined.WbSunny, contentDescription = "Sun", tint = Color.White, modifier = Modifier.size(64.dp))
-                    Text(uiState.temp, color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                    Text("${uiState.condition} • Feels like ${uiState.feelsLike}", color = Color.White, fontFamily = Fredoka)
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        WeatherStat(Icons.Default.WaterDrop, uiState.humidity, "Humidity")
-                        WeatherStat(Icons.Default.Air, uiState.wind, "Wind")
-                        WeatherStat(Icons.Default.Umbrella, "70%", "Rain")
+            ScreenTitle("Calendar") {
+                if (selected != today || month != YearMonth.from(today)) {
+                    NudgeChip("Today", selected = false) {
+                        month = YearMonth.from(today)
+                        selected = today
                     }
                 }
             }
         }
-
         item {
-            Column(modifier = Modifier.padding(24.dp)) {
-                if (uiState.error != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(NudgeRedLight, RoundedCornerShape(16.dp))
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Warning, contentDescription = "Warning", tint = NudgeRed)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text("Weather Error", color = NudgeRed, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                            Text(uiState.error!!, color = NudgeRed, fontSize = 12.sp, fontFamily = Fredoka)
+            Column(
+                Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(NC.surface)
+                    .padding(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconSquareButton(Icons.Rounded.ChevronLeft, "Previous month", bg = NC.bg) { month = month.minusMonths(1) }
+                    AnimatedContent(month, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "month", modifier = Modifier.weight(1f)) { m ->
+                        Text(m.format(monthTitleFmt), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = NC.ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    }
+                    IconSquareButton(Icons.Rounded.ChevronRight, "Next month", bg = NC.bg) { month = month.plusMonths(1) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    listOf("S", "M", "T", "W", "T", "F", "S").forEach {
+                        Text(it, color = NC.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                monthCells(month).chunked(7).forEach { week ->
+                    Row(Modifier.fillMaxWidth()) {
+                        week.forEach { date ->
+                            Box(Modifier.weight(1f).height(44.dp).padding(2.dp), contentAlignment = Alignment.Center) {
+                                if (date != null) {
+                                    val isSelected = date == selected
+                                    val isToday = date == today
+                                    val bg = when {
+                                        isSelected -> NC.blue
+                                        isToday -> NC.blueSoft
+                                        else -> Color.Transparent
+                                    }
+                                    val fg = when {
+                                        isSelected -> NC.onBlue
+                                        isToday -> NC.blue
+                                        else -> NC.ink
+                                    }
+                                    val dots = tasksByDate[date].orEmpty().filter { !it.task.isCompleted }
+                                        .map { it.task.category }.distinct().take(3)
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(bg)
+                                            .clickable { selected = date },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            date.dayOfMonth.toString(),
+                                            color = fg,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                        if (dots.isNotEmpty()) {
+                                            Row(
+                                                Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                dots.forEach { cat ->
+                                                    Box(
+                                                        Modifier.size(5.dp).clip(CircleShape)
+                                                            .background(if (isSelected) NC.onBlue else categoryStyle(cat).ink)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(NudgeRedLight, RoundedCornerShape(16.dp))
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Default.Warning, contentDescription = "Warning", tint = NudgeRed)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text("Thunderstorm advisory", color = NudgeRed, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                        Text("Heavy rain expected 3–6 PM. Bring an umbrella before heading to class!", color = NudgeRed, fontSize = 12.sp, fontFamily = Fredoka)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    Categories.forEach { cat ->
+                        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(categoryStyle(cat).ink))
+                            Spacer(Modifier.width(4.dp))
+                            Text(cat, color = NC.muted, fontSize = 10.5.sp)
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                SectionTitle("Hourly", Icons.Outlined.AccessTime)
-                Spacer(modifier = Modifier.height(12.dp))
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { HourlyCard("Now", Icons.Outlined.WbSunny, uiState.temp, true) }
-                    item { HourlyCard("1 PM", Icons.Outlined.WbSunny, "32°", false) }
-                    item { HourlyCard("3 PM", Icons.Outlined.Cloud, "28°", false) }
-                    item { HourlyCard("5 PM", Icons.Outlined.Thunderstorm, "27°", false) }
-                    item { HourlyCard("7 PM", Icons.Outlined.Cloud, "27°", false) }
+            }
+        }
+        item {
+            SectionHeader(
+                if (selected == today) "Today · ${formatShortDate(selected)}" else formatLongDate(selected),
+                action = "+ Task",
+                onAction = { onAddTask(selected) }
+            )
+        }
+        if (dayClasses.isEmpty() && dayTasks.isEmpty()) {
+            item { EmptyState("🌤️", "Free day", "No classes or deadlines on this day.") }
+        } else {
+            val entries = dayClasses.map { it.startMinutes to it as Any } +
+                dayTasks.map { t -> t.task.dueAt!!.toZoned(zone).let { it.hour * 60 + it.minute } to t as Any }
+            items(entries.sortedBy { it.first }) { (minutes, entry) ->
+                when (entry) {
+                    is ClassSchedule -> AgendaRow(
+                        time = formatMinutesOfDay(minutes),
+                        swatch = classSwatch(entry.colorIndex),
+                        title = entry.subjectName,
+                        subtitle = listOf("Class", entry.room, "until ${formatMinutesOfDay(entry.endMinutes)}").filter { it.isNotBlank() }.joinToString(" · "),
+                        onClick = { onEditClass(entry) }
+                    )
+                    is TaskWithSubtasks -> AgendaRow(
+                        time = formatMinutesOfDay(minutes),
+                        swatch = categoryStyle(entry.task.category),
+                        title = entry.task.title,
+                        subtitle = "${entry.task.category} due" + if (entry.task.isCompleted) " · done ✓" else "",
+                        done = entry.task.isCompleted,
+                        onClick = { onEditTask(entry) },
+                        onToggle = { onToggle(entry.task) }
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                SectionTitle("This week", Icons.Outlined.DateRange)
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Column(modifier = Modifier.background(Color.White, RoundedCornerShape(16.dp)).padding(16.dp)) {
-                    WeeklyRow("Mon", Icons.Outlined.Thunderstorm, "30° 25°")
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    WeeklyRow("Tue", Icons.Outlined.WbSunny, "32° 26°")
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    WeeklyRow("Wed", Icons.Outlined.WbSunny, "33° 26°")
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    WeeklyRow("Thu", Icons.Outlined.Thunderstorm, "29° 25°")
-                    HorizontalDivider(color = Color.LightGray.copy(alpha = 0.5f), modifier = Modifier.padding(vertical = 8.dp))
-                    WeeklyRow("Fri", Icons.Outlined.WbSunny, "31° 25°")
+            }
+        }
+        item {
+            SectionHeader("Your classes", count = classes.size.takeIf { it > 0 }, action = "+ Class", onAction = onAddClass)
+        }
+        if (classes.isEmpty()) {
+            item {
+                EmptyState("🏫", "No classes yet", "Add your weekly schedule so Nudge can show your next class.", action = "Add class", onAction = onAddClass)
+            }
+        } else {
+            items(classes, key = { "class-${it.id}" }) { c ->
+                val swatch = classSwatch(c.colorIndex)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(NC.surface)
+                        .clickable { onEditClass(c) }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
+                        Text(swatch.emoji, fontSize = 18.sp)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(c.subjectName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
+                        Text(
+                            "${daysLabel(c.days)} · ${formatMinutesOfDay(c.startMinutes)}–${formatMinutesOfDay(c.endMinutes)}" + if (c.room.isNotBlank()) " · ${c.room}" else "",
+                            color = NC.muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit class", tint = NC.muted, modifier = Modifier.size(18.dp))
                 }
             }
         }
     }
 }
 
-// --- STUDY AI SCREEN ---
 @Composable
-fun StudyAIScreen(viewModel: AIViewModel) {
-    val chatHistory by viewModel.chatHistory.collectAsStateWithLifecycle()
-    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-    var inputText by remember { mutableStateOf("") }
-    val keyboardController = LocalSoftwareKeyboardController.current
+private fun AgendaRow(
+    time: String,
+    swatch: Swatch,
+    title: String,
+    subtitle: String,
+    done: Boolean = false,
+    onClick: () -> Unit,
+    onToggle: (() -> Unit)? = null
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(NC.surface)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            time.replace(" ", "\n"),
+            color = NC.muted,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            modifier = Modifier.width(44.dp)
+        )
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
+            Text(swatch.emoji, fontSize = 17.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                color = if (done) NC.muted else NC.ink,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(subtitle, color = NC.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onToggle != null) {
+            RoundCheck(done, onToggle = onToggle, size = 20.dp, color = if (done) NC.mintInk else NC.blue)
+        }
+    }
+}
 
-    Column(modifier = Modifier.fillMaxSize().background(NudgeBackground).padding(24.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(48.dp).background(NudgeBlue, CircleShape), contentAlignment = Alignment.Center) {
-                Image(
-                    painter = painterResource(id = R.drawable.nudge_mark),
-                    contentDescription = "Nudge Cover Mark",
-                    modifier = Modifier.size(32.dp).clip(CircleShape)
-                )
+// ---------------------------------------------------------------------------
+// ADD / EDIT CLASS SHEET
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ClassSheet(
+    initial: ClassSchedule?,
+    onDismiss: () -> Unit,
+    onSave: (ClassSchedule) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    var name by remember { mutableStateOf(initial?.subjectName ?: "") }
+    var room by remember { mutableStateOf(initial?.room ?: "") }
+    var start by remember { mutableIntStateOf(initial?.startMinutes ?: 8 * 60) }
+    var end by remember { mutableIntStateOf(initial?.endMinutes ?: (9 * 60 + 30)) }
+    var days by remember { mutableIntStateOf(initial?.days ?: ClassSchedule.WEEKDAYS) }
+    var color by remember { mutableIntStateOf(initial?.colorIndex ?: 0) }
+    var nameError by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val timeError = end <= start
+    val daysError = days == 0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = NC.bg,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = NC.line) }
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (initial == null) "New class" else "Edit class", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, modifier = Modifier.weight(1f))
+                if (onDelete != null) {
+                    IconSquareButton(Icons.Rounded.DeleteOutline, "Delete class", bg = NC.pink, tint = NC.pinkInk) { confirmDelete = true }
+                }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text("Study Buddy", fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(8.dp).background(NudgeGreen, CircleShape))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isLoading) "Typing..." else "Online", color = NudgeGreen, fontSize = 12.sp, fontFamily = Fredoka)
+            Spacer(Modifier.height(14.dp))
+            FieldBox(
+                value = name,
+                onValueChange = { name = it; nameError = false },
+                placeholder = "Subject (e.g. Data Structures)",
+                big = true,
+                isError = nameError,
+                capitalization = KeyboardCapitalization.Words
+            )
+            if (nameError) Text("Give your class a name", color = NC.pinkInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 6.dp))
+            Spacer(Modifier.height(8.dp))
+            FieldBox(value = room, onValueChange = { room = it }, placeholder = "Room (e.g. Rm 402)", leading = "📍", imeAction = ImeAction.Done)
+
+            FieldLabel("Time")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SelectBox(formatMinutesOfDay(start), "🕗", Modifier.weight(1f)) { picking = "start" }
+                Text("to", color = NC.muted)
+                SelectBox(formatMinutesOfDay(end), "🕥", Modifier.weight(1f)) { picking = "end" }
+            }
+            if (timeError) Text("End time must be after the start time", color = NC.pinkInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 6.dp))
+
+            FieldLabel("Days")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                WeekOrder.forEach { d ->
+                    val on = days and dayBit(d) != 0
+                    val bg by animateColorAsState(if (on) NC.blue else NC.surface, label = "day")
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(bg)
+                            .clickable { days = days xor dayBit(d) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            d.getDisplayName(JTextStyle.NARROW, Locale.US),
+                            color = if (on) NC.onBlue else NC.muted,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            if (daysError) Text("Pick at least one day", color = NC.pinkInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 6.dp))
+
+            FieldLabel("Color")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                (0 until 6).forEach { i ->
+                    val sw = classSwatch(i)
+                    Box(
+                        Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(sw.bg)
+                            .border(2.5.dp, if (color == i) sw.ink else Color.Transparent, RoundedCornerShape(14.dp))
+                            .clickable { color = i },
+                        contentAlignment = Alignment.Center
+                    ) { Text(sw.emoji, fontSize = 18.sp) }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            PrimaryButton(
+                if (initial == null) "Add class" else "Save changes",
+                enabled = !timeError && !daysError,
+                modifier = Modifier.fillMaxWidth().height(54.dp)
+            ) {
+                if (name.isBlank()) {
+                    nameError = true
+                } else {
+                    onSave(
+                        ClassSchedule(
+                            id = initial?.id ?: 0,
+                            subjectName = name.trim(),
+                            room = room.trim(),
+                            startMinutes = start,
+                            endMinutes = end,
+                            days = days,
+                            colorIndex = color
+                        )
+                    )
                 }
             }
         }
+    }
 
-        Spacer(modifier = Modifier.height(24.dp))
+    picking?.let { which ->
+        TimePickDialog(
+            initialMinutes = if (which == "start") start else end,
+            onDismiss = { picking = null },
+            onConfirm = { minutes ->
+                if (which == "start") {
+                    val length = (end - start).coerceAtLeast(30)
+                    start = minutes
+                    if (end <= start) end = (start + length).coerceAtMost(23 * 60 + 59)
+                } else {
+                    end = minutes
+                }
+                picking = null
+            }
+        )
+    }
+
+    if (confirmDelete && onDelete != null) {
+        ConfirmDialog(
+            title = "Delete this class?",
+            text = "“${initial?.subjectName}” will be removed from your schedule.",
+            confirm = "Delete",
+            destructive = true,
+            onConfirm = { confirmDelete = false; onDelete() },
+            onDismiss = { confirmDelete = false }
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// FOCUS TIMER
+// ---------------------------------------------------------------------------
+
+enum class FocusMode(val label: String, val minutes: Int) {
+    FOCUS("Focus", 25),
+    SHORT("Short break", 5),
+    LONG("Long break", 15)
+}
+
+data class FocusState(
+    val mode: FocusMode = FocusMode.FOCUS,
+    val totalSec: Int = FocusMode.FOCUS.minutes * 60,
+    val remainingSec: Int = FocusMode.FOCUS.minutes * 60,
+    val running: Boolean = false,
+    val sessionsDone: Int = 0,
+    val taskId: Int? = null,
+    val todayMinutes: Int = 0
+) {
+    val started: Boolean get() = running || remainingSec < totalSec
+}
+
+fun formatClock(seconds: Int): String = "%02d:%02d".format(seconds / 60, seconds % 60)
+
+class FocusViewModel(application: Application) : AndroidViewModel(application) {
+    private val prefs = application.getSharedPreferences("nudge_prefs", Context.MODE_PRIVATE)
+    private val db = AppDatabase.getDatabase(application)
+    private val _state = MutableStateFlow(FocusState(todayMinutes = loadTodayMinutes()))
+    val state: StateFlow<FocusState> = _state.asStateFlow()
+    private var endAt = 0L
+    private var ticker: Job? = null
+
+    private fun loadTodayMinutes(): Int {
+        val today = LocalDate.now().toEpochDay()
+        return if (prefs.getLong("focus_day", -1L) == today) prefs.getInt("focus_today", 0) else 0
+    }
+
+    private fun addTodayMinutes(minutes: Int): Int {
+        val total = loadTodayMinutes() + minutes
+        prefs.edit().putLong("focus_day", LocalDate.now().toEpochDay()).putInt("focus_today", total).apply()
+        return total
+    }
+
+    fun attachTask(taskId: Int?) {
+        val s = _state.value
+        if (!s.started) _state.value = s.copy(taskId = taskId?.takeIf { it > 0 }, todayMinutes = loadTodayMinutes())
+    }
+
+    fun selectMode(mode: FocusMode) {
+        stopTicker()
+        _state.value = _state.value.copy(mode = mode, totalSec = mode.minutes * 60, remainingSec = mode.minutes * 60, running = false)
+    }
+
+    fun toggle() = if (_state.value.running) pause() else start()
+
+    private fun start() {
+        val s = _state.value
+        endAt = SystemClock.elapsedRealtime() + s.remainingSec * 1000L
+        _state.value = s.copy(running = true)
+        ticker?.cancel()
+        ticker = viewModelScope.launch {
+            while (isActive) {
+                val left = ((endAt - SystemClock.elapsedRealtime() + 999) / 1000).toInt()
+                if (left <= 0) {
+                    complete()
+                    break
+                }
+                if (left != _state.value.remainingSec) _state.value = _state.value.copy(remainingSec = left)
+                delay(250)
+            }
+        }
+    }
+
+    private fun pause() {
+        stopTicker()
+        val left = ((endAt - SystemClock.elapsedRealtime() + 999) / 1000).toInt().coerceAtLeast(0)
+        _state.value = _state.value.copy(running = false, remainingSec = left)
+    }
+
+    fun resetTimer() {
+        stopTicker()
+        val s = _state.value
+        _state.value = s.copy(running = false, remainingSec = s.totalSec)
+    }
+
+    fun skip() {
+        stopTicker()
+        advance()
+    }
+
+    fun reset() {
+        stopTicker()
+        prefs.edit().remove("focus_day").remove("focus_today").apply()
+        _state.value = FocusState()
+    }
+
+    private fun stopTicker() {
+        ticker?.cancel()
+        ticker = null
+    }
+
+    private fun complete() {
+        val s = _state.value
+        val app = getApplication<Application>()
+        if (s.mode == FocusMode.FOCUS) {
+            val minutes = s.mode.minutes
+            viewModelScope.launch { recordFocus(db, s.taskId, minutes.toLong()) }
+            val today = addTodayMinutes(minutes)
+            _state.value = s.copy(sessionsDone = s.sessionsDone + 1, todayMinutes = today, remainingSec = 0, running = false)
+            NotificationHelper.showFocusDone(app, "Focus session done! 🎉", "Nice work. Take a short break, you earned it.")
+        } else {
+            _state.value = s.copy(remainingSec = 0, running = false)
+            NotificationHelper.showFocusDone(app, "Break's over 💪", "Ready for another focus session?")
+        }
+        vibrate(app)
+        advance()
+    }
+
+    private fun advance() {
+        val s = _state.value
+        val next = if (s.mode == FocusMode.FOCUS) {
+            if (s.sessionsDone > 0 && s.sessionsDone % 4 == 0) FocusMode.LONG else FocusMode.SHORT
+        } else {
+            FocusMode.FOCUS
+        }
+        _state.value = s.copy(mode = next, totalSec = next.minutes * 60, remainingSec = next.minutes * 60, running = false)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrate(context: Context) {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(android.os.VibratorManager::class.java)?.defaultVibrator
+        } else {
+            context.getSystemService(Vibrator::class.java)
+        } ?: return
+        val pattern = longArrayOf(0, 220, 120, 220)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            vibrator.vibrate(pattern, -1)
+        }
+    }
+
+    override fun onCleared() {
+        stopTicker()
+    }
+}
+
+@Composable
+fun FocusScreen(viewModel: FocusViewModel, task: Task?, onClose: () -> Unit) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var confirmExit by remember { mutableStateOf(false) }
+    val view = LocalView.current
+
+    LaunchedEffect(task?.id) { viewModel.attachTask(task?.id) }
+    DisposableEffect(state.running) {
+        view.keepScreenOn = state.running
+        onDispose { view.keepScreenOn = false }
+    }
+    SystemBarIcons(lightIcons = true)
+    BackHandler { if (state.started) confirmExit = true else onClose() }
+
+    val bg = NC.focusBg
+    val accent = when (state.mode) {
+        FocusMode.FOCUS -> Color(0xFFB9A8FF)
+        FocusMode.SHORT -> Color(0xFF7FE0BE)
+        FocusMode.LONG -> Color(0xFFFFD84D)
+    }
+    val accentAnimated by animateColorAsState(accent, tween(500), label = "accent")
+    val progress = if (state.totalSec == 0) 0f else state.remainingSec.toFloat() / state.totalSec
+    val ringProgress by animateFloatAsState(progress, tween(400, easing = LinearEasing), label = "focusRing")
+    val pulse = rememberInfiniteTransition(label = "pulse")
+    val glow by pulse.animateFloat(0.10f, 0.22f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "glow")
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(bg)
+            .systemBarsPadding()
+            .padding(horizontal = 22.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconSquareButton(Icons.Rounded.Close, "Close", bg = Color.White.copy(alpha = 0.1f), tint = Color.White) {
+                if (state.started) confirmExit = true else onClose()
+            }
+            Text("Focus mode", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            Spacer(Modifier.size(42.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.1f))
+                .padding(4.dp)
+        ) {
+            FocusMode.values().forEach { mode ->
+                val selected = state.mode == mode
+                Text(
+                    "${mode.label} ${mode.minutes}",
+                    color = if (selected) bg else Color.White.copy(alpha = if (state.running) 0.4f else 0.85f),
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) Color.White else Color.Transparent)
+                        .clickable(enabled = !state.running) { viewModel.selectMode(mode) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 14.dp.toPx()
+                drawCircle(accentAnimated.copy(alpha = if (state.running) glow else 0.08f), radius = size.minDimension / 2)
+                val inset = stroke / 2 + 10.dp.toPx()
+                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                drawArc(accentAnimated, -90f, 360f * ringProgress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(formatClock(state.remainingSec), color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                Text(
+                    when {
+                        state.running && state.mode == FocusMode.FOCUS -> "stay with it 💪"
+                        state.running -> "breathe & stretch 🌿"
+                        state.started -> "paused"
+                        state.mode == FocusMode.FOCUS -> "ready when you are"
+                        else -> "time for a break ☕"
+                    },
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.White.copy(alpha = 0.1f))
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(task?.title ?: "Free focus", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(task?.subject?.ifBlank { task.category } ?: "No task linked", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+        val filled = if (state.sessionsDone > 0 && state.sessionsDone % 4 == 0) 4 else state.sessionsDone % 4
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(4) { i ->
+                Box(
+                    Modifier
+                        .size(width = 30.dp, height = 7.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (i < filled) Color(0xFFB9A8FF) else Color.White.copy(alpha = 0.18f))
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Session ${(state.sessionsDone % 4) + 1} of 4 · ${state.todayMinutes} min focused today",
+            color = Color.White.copy(alpha = 0.6f),
+            fontSize = 12.sp
+        )
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconSquareButton(Icons.Rounded.Refresh, "Reset timer", bg = Color.White.copy(alpha = 0.12f), tint = Color.White, modifier = Modifier.size(54.dp)) {
+                viewModel.resetTimer()
+            }
+            Box(
+                Modifier
+                    .size(82.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(NC.yellow)
+                    .bounceClick { viewModel.toggle() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    if (state.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (state.running) "Pause" else "Start",
+                    tint = LightNudge.ink,
+                    modifier = Modifier.size(38.dp)
+                )
+            }
+            IconSquareButton(Icons.Rounded.SkipNext, "Skip to next", bg = Color.White.copy(alpha = 0.12f), tint = Color.White, modifier = Modifier.size(54.dp)) {
+                viewModel.skip()
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+    }
+
+    if (confirmExit) {
+        ConfirmDialog(
+            title = "End this session?",
+            text = "The timer will stop and this session won't count toward your focus time.",
+            confirm = "End session",
+            dismiss = "Keep going",
+            destructive = true,
+            onConfirm = {
+                confirmExit = false
+                viewModel.resetTimer()
+                onClose()
+            },
+            onDismiss = { confirmExit = false }
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// STUDY AI
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWithSubtasks>) {
+    val chat by viewModel.chatHistory.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val mode by viewModel.mode.collectAsStateWithLifecycle()
+    var input by rememberSaveable { mutableStateOf("") }
+    var confirmClear by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val imeVisible = WindowInsets.isImeVisible
+
+    val pendingTasks = tasks.filter { !it.task.isCompleted }.map { it.task }
+    val quickActions = listOf(
+        "🗓️ Plan my week" to { viewModel.planMyWeek(pendingTasks) },
+        "❓ Quiz me" to { viewModel.startQuiz() },
+        "📄 Summarize notes" to { viewModel.startNotes() },
+        "💡 Explain simply" to { input = "Explain like I'm new to: " }
+    )
+
+    fun send() {
+        if (input.isBlank() || isLoading) return
+        viewModel.sendMessage(input)
+        input = ""
+        keyboard?.hide()
+    }
+
+    LaunchedEffect(chat.size, isLoading, error) {
+        val count = listState.layoutInfo.totalItemsCount
+        if (count > 0) listState.animateScrollToItem(count - 1)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .imePadding()
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(NC.blue),
+                contentAlignment = Alignment.Center
+            ) {
+                NudgeMark(tint = Color.White, size = 26.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Study Buddy", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = NC.ink)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (viewModel.hasKey) NC.mintInk else NC.muted))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        when {
+                            isLoading -> "typing…"
+                            !viewModel.hasKey -> "Needs an API key"
+                            else -> "Online"
+                        },
+                        color = if (viewModel.hasKey) NC.mintInk else NC.muted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            if (chat.isNotEmpty()) {
+                IconSquareButton(Icons.Rounded.DeleteSweep, "Clear chat") { confirmClear = true }
+            }
+        }
+
+        AnimatedVisibility(mode != ChatMode.NORMAL) {
+            Row(
+                Modifier
+                    .padding(horizontal = 18.dp, vertical = 4.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(NC.lavender)
+                    .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (mode == ChatMode.QUIZ) "🎯 Quiz mode is on" else "📄 Notes mode: paste your notes",
+                    color = NC.lavenderInk,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = { viewModel.endMode() }) { Text("End", color = NC.lavenderInk) }
+            }
+        }
 
         LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(chatHistory) { message -> ChatBubble(message) }
-            if (isLoading) {
+            item {
+                ChatBubble(ChatMessage("Hi ${profile.name}! ✨ I'm your study buddy. Ask me anything, or try one of these:", false))
+            }
+            if (chat.isEmpty()) {
                 item {
-                    Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = NudgeBlue, strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Nudge is thinking...", color = Color.Gray, fontSize = 12.sp, fontFamily = Fredoka)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quickActions.forEach { (label, action) -> QuickAction(label, enabled = !isLoading, onClick = action) }
+                    }
+                }
+            }
+            items(chat, key = { it.id }) { message -> ChatBubble(message) }
+            if (isLoading) {
+                item { TypingBubble() }
+            }
+            error?.let { e ->
+                item {
+                    Column(
+                        Modifier
+                            .fillMaxWidth(0.9f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(NC.pink)
+                            .padding(14.dp)
+                    ) {
+                        Text("😕 $e", color = NC.pinkInk, fontSize = 14.sp)
+                        if (viewModel.hasKey) {
+                            Spacer(Modifier.height(8.dp))
+                            Row {
+                                Pill("↻ Retry", NC.pinkInk, NC.pink, modifier = Modifier.clickable { viewModel.retry() })
+                                Spacer(Modifier.width(8.dp))
+                                Pill("Dismiss", NC.surface, NC.pinkInk, modifier = Modifier.clickable { viewModel.dismissError() })
+                            }
+                        }
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        if (chatHistory.size == 1) {
-            SuggestionChip("Explain Big-O notation") { viewModel.sendMessage("Explain Big-O notation") }
-            SuggestionChip("What is MVVM architecture?") { viewModel.sendMessage("What is MVVM architecture?") }
-            SuggestionChip("Help me solve a quadratic equation") { viewModel.sendMessage("Help me solve a quadratic equation") }
-            Spacer(modifier = Modifier.height(16.dp))
+        if (chat.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                items(quickActions) { (label, action) -> QuickAction(label, enabled = !isLoading, onClick = action) }
+            }
         }
 
         Row(
-            modifier = Modifier
+            Modifier
+                .then(if (imeVisible) Modifier.padding(bottom = 8.dp) else Modifier.navigationBarsPadding().padding(bottom = 90.dp))
+                .padding(horizontal = 14.dp)
                 .fillMaxWidth()
-                .background(Color.White, RoundedCornerShape(24.dp))
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .clip(RoundedCornerShape(22.dp))
+                .background(NC.surface)
+                .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             BasicTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                modifier = Modifier.weight(1f),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = NudgeDarkBrown, fontFamily = Fredoka),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = {
-                    if (inputText.isNotBlank()) {
-                        viewModel.sendMessage(inputText)
-                        inputText = ""
-                        keyboardController?.hide()
-                    }
-                }),
-                decorationBox = { innerTextField ->
+                value = input,
+                onValueChange = { input = it },
+                maxLines = 5,
+                textStyle = TextStyle(fontFamily = Fredoka, fontSize = 15.sp, color = NC.ink),
+                cursorBrush = Brush.verticalGradient(listOf(NC.blue, NC.blue)),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                decorationBox = { inner ->
                     Box {
-                        if (inputText.isEmpty()) {
-                            Text("Ask a study question...", color = Color.Gray, fontFamily = Fredoka)
+                        if (input.isEmpty()) {
+                            Text(
+                                when (mode) {
+                                    ChatMode.QUIZ -> "Type a topic or your answer…"
+                                    ChatMode.NOTES -> "Paste your notes here…"
+                                    ChatMode.NORMAL -> "Ask a study question…"
+                                },
+                                color = NC.muted,
+                                fontSize = 15.sp
+                            )
                         }
-                        innerTextField()
+                        inner()
                     }
                 }
             )
+            val canSend = input.isNotBlank() && !isLoading
+            val sendBg by animateColorAsState(if (canSend) NC.blue else NC.surfaceAlt, label = "send")
             Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(if (inputText.isNotBlank()) NudgeBlue else Color.LightGray, CircleShape)
-                    .clickable(enabled = inputText.isNotBlank()) {
-                        viewModel.sendMessage(inputText)
-                        inputText = ""
-                        keyboardController?.hide()
-                    },
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(sendBg)
+                    .clickable(enabled = canSend) { send() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = if (canSend) NC.onBlue else NC.muted, modifier = Modifier.size(20.dp))
             }
         }
     }
+
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Clear this chat?",
+            text = "All messages with your study buddy will be deleted.",
+            confirm = "Clear",
+            destructive = true,
+            onConfirm = { confirmClear = false; viewModel.clearChat() },
+            onDismiss = { confirmClear = false }
+        )
+    }
 }
 
+@Composable
+private fun QuickAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = NC.lavenderInk,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(NC.lavender)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatBubble(message: ChatMessage) {
-    val bgColor = if (message.isUser) NudgeBlue else Color.White
-    val textColor = if (message.isUser) Color.White else NudgeDarkBrown
-    val alignment = if (message.isUser) Alignment.End else Alignment.Start
-    val shape = if (message.isUser) {
-        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp)
+    val context = LocalContext.current
+    val isUser = message.isUser
+    val shape = if (isUser) {
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp)
     } else {
-        RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp)
+        RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
     }
-
-    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart) {
         Box(
-            modifier = Modifier
-                .widthIn(max = 300.dp)
-                .background(bgColor, shape)
-                .padding(16.dp)
-        ) {
-            if (message.isUser) {
-                Text(
-                    text = message.text,
-                    color = textColor,
-                    fontFamily = Fredoka
+            Modifier
+                .widthIn(max = 310.dp)
+                .clip(shape)
+                .background(if (isUser) NC.blue else NC.surface)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Nudge", message.text))
+                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                    }
                 )
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            if (isUser) {
+                Text(message.text, color = NC.onBlue, fontSize = 15.sp)
             } else {
-                Markdown(
-                    content = message.text,
-                    colors = markdownColor(
-                        text = textColor
-                    )
-                )
+                Markdown(content = message.text, colors = markdownColor(text = NC.ink))
             }
         }
     }
 }
 
-// --- ADD / EDIT TASK DIALOG ---
 @Composable
-fun AddTaskDialog(
-    taskToEdit: Task? = null,
-    onDismiss: () -> Unit,
-    onSaveTask: (String, String, String, String, String) -> Unit
-) {
-    var title by remember { mutableStateOf(taskToEdit?.title ?: "") }
-    var subject by remember { mutableStateOf(taskToEdit?.subject ?: "") }
-    var selectedCategory by remember { mutableStateOf(taskToEdit?.category ?: "Assignment") }
-    var selectedPriority by remember { mutableStateOf(taskToEdit?.priority ?: "Medium") }
-    var deadline by remember { mutableStateOf(taskToEdit?.deadline ?: "") }
-    var selectedReminder by remember { mutableStateOf("1 hour before") }
-
-    val categories = listOf("Assignment", "Project", "Exam", "Personal")
-    val priorities = listOf("High", "Medium", "Low")
-    val reminderOptions = listOf("15 mins before", "1 hour before", "1 day before")
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (taskToEdit == null) "New task" else "Edit task",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    fontFamily = Fredoka
-                )
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Close",
-                    modifier = Modifier.clickable { onDismiss() }
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    placeholder = { Text("What do you need to do?", fontFamily = Fredoka) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = NudgeBackground,
-                        focusedContainerColor = NudgeBackground,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = NudgeBlue
-                    )
-                )
-                OutlinedTextField(
-                    value = subject,
-                    onValueChange = { subject = it },
-                    placeholder = { Text("Subject", fontFamily = Fredoka) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = NudgeBackground,
-                        focusedContainerColor = NudgeBackground,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = NudgeBlue
-                    )
-                )
-
-                Text("Category", fontSize = 12.sp, color = Color.Gray, fontFamily = Fredoka)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(categories) { category ->
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    if (selectedCategory == category) NudgeBlue else NudgeBackground,
-                                    RoundedCornerShape(16.dp)
-                                )
-                                .clickable { selectedCategory = category }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                category,
-                                color = if (selectedCategory == category) Color.White else Color.Gray,
-                                fontSize = 12.sp,
-                                fontFamily = Fredoka
-                            )
-                        }
-                    }
-                }
-
-                Text("Priority", fontSize = 12.sp, color = Color.Gray, fontFamily = Fredoka)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    priorities.forEach { priority ->
-                        val pColor = when (priority) {
-                            "High" -> NudgeRed
-                            "Medium" -> NudgeYellow
-                            else -> NudgeGreen
-                        }
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    if (selectedPriority == priority) pColor else NudgeBackground,
-                                    RoundedCornerShape(16.dp)
-                                )
-                                .clickable { selectedPriority = priority }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                priority,
-                                color = if (selectedPriority == priority) Color.White else Color.Gray,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = Fredoka
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = deadline,
-                    onValueChange = { deadline = it },
-                    placeholder = { Text("mm/dd/yyyy --:-- --", fontFamily = Fredoka) },
-                    trailingIcon = { Icon(Icons.Default.DateRange, contentDescription = "Date") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = NudgeBackground,
-                        focusedContainerColor = NudgeBackground,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = NudgeBlue
-                    )
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(NudgeLightBlue, RoundedCornerShape(16.dp))
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Notifications, contentDescription = "Reminder", tint = NudgeDarkBrown, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Remind me", color = NudgeDarkBrown, fontSize = 14.sp, fontFamily = Fredoka)
-                    }
-                    Text(selectedReminder, color = NudgeDarkBrown, fontSize = 14.sp, fontFamily = Fredoka)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.isNotBlank()) {
-                        onSaveTask(
-                            title,
-                            subject,
-                            selectedCategory,
-                            deadline.ifBlank { "No deadline" },
-                            selectedPriority
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgeBlue),
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Text(if (taskToEdit == null) "Add task" else "Save changes", color = Color.White, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-            }
-        }
-    )
-}
-
-// --- ADD CLASS DIALOG ---
-@Composable
-fun AddClassDialog(
-    onDismiss: () -> Unit,
-    onSaveClass: (String, String, String, String) -> Unit
-) {
-    var subjectName by remember { mutableStateOf("") }
-    var room by remember { mutableStateOf("") }
-    var startTime by remember { mutableStateOf("") }
-    var endTime by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("New class", fontWeight = FontWeight.Bold, fontSize = 20.sp, fontFamily = Fredoka)
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Close",
-                    modifier = Modifier.clickable { onDismiss() }
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = subjectName,
-                    onValueChange = { subjectName = it },
-                    placeholder = { Text("Subject Name (e.g. Data Structures)", fontFamily = Fredoka) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = NudgeBackground,
-                        focusedContainerColor = NudgeBackground,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = NudgeBlue
-                    )
-                )
-                OutlinedTextField(
-                    value = room,
-                    onValueChange = { room = it },
-                    placeholder = { Text("Room (e.g. Rm 402)", fontFamily = Fredoka) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedContainerColor = NudgeBackground,
-                        focusedContainerColor = NudgeBackground,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedBorderColor = NudgeBlue
-                    )
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = startTime,
-                        onValueChange = { startTime = it },
-                        placeholder = { Text("Start (8:00 AM)", fontFamily = Fredoka) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = NudgeBackground,
-                            focusedContainerColor = NudgeBackground,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedBorderColor = NudgeBlue
-                        )
-                    )
-                    OutlinedTextField(
-                        value = endTime,
-                        onValueChange = { endTime = it },
-                        placeholder = { Text("End (9:30 AM)", fontFamily = Fredoka) },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = NudgeBackground,
-                            focusedContainerColor = NudgeBackground,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedBorderColor = NudgeBlue
-                        )
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (subjectName.isNotBlank() && room.isNotBlank()) {
-                        onSaveClass(
-                            subjectName,
-                            room,
-                            startTime.ifBlank { "8:00 AM" },
-                            endTime.ifBlank { "9:30 AM" }
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgeBlue),
-                shape = RoundedCornerShape(24.dp)
-            ) {
-                Text("Add class", color = Color.White, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-            }
-        }
-    )
-}
-
-// --- HELPER COMPOSABLES ---
-
-@Composable
-fun NudgeLogo() {
-    Image(
-        painter = painterResource(id = R.drawable.nudge_mark),
-        contentDescription = "Nudge Logo",
-        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))
-    )
-}
-
-@Composable
-fun StatCard(number: String, label: String) {
-    Card(
-        modifier = Modifier.width(100.dp).height(80.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+private fun TypingBubble() {
+    val transition = rememberInfiniteTransition(label = "typing")
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp))
+            .background(NC.surface)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(number, color = NudgeBlue, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-            Text(label, color = Color.Gray, fontSize = 12.sp, fontFamily = Fredoka)
-        }
-    }
-}
-
-@Composable
-fun SectionTitle(title: String, icon: ImageVector) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = NudgeBlue, modifier = Modifier.size(20.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = NudgeDarkBrown, fontFamily = Fredoka)
-    }
-}
-
-@Composable
-fun ClassCard(time: String, title: String, room: String) {
-    Card(
-        modifier = Modifier.width(160.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(time, color = NudgeBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NudgeDarkBrown, fontFamily = Fredoka)
-            Text(room, color = Color.Gray, fontSize = 12.sp, fontFamily = Fredoka)
-        }
-    }
-}
-
-@Composable
-fun DeadlineCard(title: String, tag: String, time: String, tagBg: Color, tagText: Color) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(24.dp).border(2.dp, NudgeBlue, CircleShape))
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NudgeDarkBrown, fontFamily = Fredoka)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.background(tagBg, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                        Text(tag, color = tagText, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(Icons.Outlined.AccessTime, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color.Gray)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(time, fontSize = 12.sp, color = Color.Gray, fontFamily = Fredoka)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun TaskListItem(
-    task: Task,
-    onToggleComplete: () -> Unit,
-    onDelete: () -> Unit,
-    onStartFocus: () -> Unit,
-    onEditTask: () -> Unit
-) {
-    val isCompleted = task.isCompleted
-    val priorityColor = when (task.priority) {
-        "High" -> NudgeRed
-        "Low" -> NudgeGreen
-        else -> NudgeYellow
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onEditTask() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        repeat(3) { i ->
+            val offset by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = -6f,
+                animationSpec = infiniteRepeatable(tween(420, delayMillis = i * 140, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                label = "dot$i"
+            )
             Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clickable { onToggleComplete() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (isCompleted) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = "Done",
-                        tint = NudgeGreen,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Box(modifier = Modifier.fillMaxSize().border(2.dp, NudgeBlue, CircleShape))
-                }
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        task.title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = if (isCompleted) Color.Gray else NudgeDarkBrown,
-                        textDecoration = if (isCompleted) TextDecoration.LineThrough else null,
-                        fontFamily = Fredoka,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .background(priorityColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
-                    ) {
-                        Text(task.priority, color = priorityColor, fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        task.category,
-                        color = if (isCompleted) NudgeGreen else NudgeBlue,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = Fredoka
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        Icons.Outlined.AccessTime,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = Color.Gray
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        task.deadline,
-                        fontSize = 12.sp,
-                        color = Color.Gray,
-                        fontFamily = Fredoka
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Pomodoro Focus Button
-            Icon(
-                Icons.Outlined.PlayCircle,
-                contentDescription = "Focus Mode",
-                tint = NudgeBlue,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clickable { onStartFocus() }
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Icon(
-                Icons.Outlined.Delete,
-                contentDescription = "Delete",
-                tint = Color.LightGray,
-                modifier = Modifier
-                    .size(20.dp)
-                    .clickable { onDelete() }
+                Modifier
+                    .offset(y = offset.dp)
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(NC.muted)
             )
         }
     }
 }
 
+// ---------------------------------------------------------------------------
+// WEATHER
+// ---------------------------------------------------------------------------
+
+private val hourFmt = DateTimeFormatter.ofPattern("h a", Locale.US)
+
 @Composable
-fun WeatherStat(icon: ImageVector, value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-        Text(value, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = Fredoka)
-        Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, fontFamily = Fredoka)
+fun WeatherScreen(
+    weather: WeatherUiState,
+    classes: List<ClassSchedule>,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit
+) {
+    val zone = ZoneId.systemDefault()
+    val today = LocalDate.now(zone)
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = bottom)
+    ) {
+        item {
+            ScreenTitle("Weather", onBack = onBack) {
+                if (weather.isLoading) {
+                    CircularProgressIndicator(color = NC.blue, strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp).padding(2.dp))
+                } else if (!weather.missingKey) {
+                    IconSquareButton(Icons.Rounded.Refresh, "Refresh", onClick = onRefresh)
+                }
+            }
+        }
+        when {
+            weather.missingKey -> item {
+                Spacer(Modifier.height(16.dp))
+                EmptyState(
+                    "🔑",
+                    "Weather needs an API key",
+                    "Add OPENWEATHER_API_KEY to local.properties and rebuild the app. You can get a free key at openweathermap.org."
+                )
+            }
+            !weather.hasData && weather.error != null -> item {
+                Spacer(Modifier.height(16.dp))
+                EmptyState("📡", "Can't load the weather", weather.error, action = "Try again", onAction = onRefresh)
+            }
+            !weather.hasData -> item {
+                Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(color = NC.blue)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Checking the sky…", color = NC.muted)
+                    }
+                }
+            }
+            else -> {
+                item {
+                    Box(
+                        Modifier
+                            .padding(top = 12.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Brush.linearGradient(listOf(NC.butter, NC.peach)))
+                            .padding(20.dp)
+                    ) {
+                        Text(weatherEmoji(weather.icon), fontSize = 84.sp, modifier = Modifier.align(Alignment.TopEnd))
+                        Column {
+                            Text("📍 ${weather.city}", color = NC.butterInk, fontSize = 14.sp)
+                            Spacer(Modifier.height(18.dp))
+                            Text("${weather.temp}°", color = NC.ink, fontSize = 68.sp, fontWeight = FontWeight.SemiBold, lineHeight = 70.sp)
+                            Text("${weather.condition} · Feels like ${weather.feelsLike}°", color = NC.peachInk, fontSize = 14.sp)
+                        }
+                    }
+                }
+                if (weather.error != null) {
+                    item {
+                        Text(
+                            "Showing the last update. ${weather.error}",
+                            color = NC.pinkInk,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+                item {
+                    val hit = rainDuringClass(weather.hourly, classes, today, zone)
+                    val rain = weather.nextRain
+                    val (emoji, title, body) = when {
+                        hit != null -> Triple(
+                            "☂️",
+                            "Rain likely around ${hit.first.time.toZoned(zone).format(hourFmt)}",
+                            "You have ${hit.second.subjectName} at ${formatMinutesOfDay(hit.second.startMinutes)}. Bring an umbrella!"
+                        )
+                        rain != null -> Triple(
+                            "🌦️",
+                            "Rain expected around ${rain.time.toZoned(zone).format(hourFmt)}",
+                            "${rain.pop}% chance. None of today's classes are affected."
+                        )
+                        else -> Triple("😎", "No rain expected soon", "Looks like a good day to walk to class.")
+                    }
+                    Row(
+                        Modifier
+                            .padding(top = 12.dp)
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (hit != null) NC.blueSoft else NC.surface)
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(emoji, fontSize = 26.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(title, fontWeight = FontWeight.SemiBold, color = NC.ink, fontSize = 15.sp)
+                            Text(body, color = NC.muted, fontSize = 13.sp)
+                        }
+                    }
+                }
+                item {
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        WeatherStat("💧", "${weather.humidity}%", "Humidity", Modifier.weight(1f))
+                        WeatherStat("🌬️", "${weather.windKmh} km/h", "Wind", Modifier.weight(1f))
+                        WeatherStat("🌡️", "${weather.feelsLike}°", "Feels like", Modifier.weight(1f))
+                    }
+                }
+                if (weather.hourly.isNotEmpty()) {
+                    item { SectionHeader("Next hours") }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(weather.hourly) { slot ->
+                                val first = slot == weather.hourly.first()
+                                Column(
+                                    Modifier
+                                        .width(70.dp)
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(if (first) NC.blue else NC.surface)
+                                        .padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    val fg = if (first) NC.onBlue else NC.ink
+                                    Text(if (first) "Now" else slot.time.toZoned(zone).format(hourFmt), color = fg.copy(alpha = 0.8f), fontSize = 12.sp)
+                                    Text(weatherEmoji(slot.icon), fontSize = 22.sp, modifier = Modifier.padding(vertical = 4.dp))
+                                    Text("${slot.temp}°", color = fg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                    Text(if (slot.pop >= 20) "💧${slot.pop}%" else " ", color = fg.copy(alpha = 0.75f), fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (weather.daily.isNotEmpty()) {
+                    item { SectionHeader("Next ${weather.daily.size} days") }
+                    item {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(NC.surface)
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        ) {
+                            weather.daily.forEachIndexed { i, day ->
+                                if (i > 0) HorizontalDivider(color = NC.line)
+                                DayRow(day, today)
+                            }
+                        }
+                    }
+                }
+                weather.updatedAt?.let { updated ->
+                    item {
+                        Text(
+                            "Updated ${formatTime(updated, zone)} · OpenWeather",
+                            color = NC.muted,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-fun HourlyCard(time: String, icon: ImageVector, temp: String, isSelected: Boolean) {
+private fun WeatherStat(emoji: String, value: String, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier
-            .width(70.dp)
-            .background(if (isSelected) NudgeBlue else Color.White, RoundedCornerShape(24.dp))
-            .padding(vertical = 16.dp),
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(NC.surface)
+            .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(time, color = if (isSelected) Color.White else Color.Gray, fontSize = 12.sp, fontFamily = Fredoka)
-        Spacer(modifier = Modifier.height(8.dp))
-        Icon(icon, contentDescription = null, tint = if (isSelected) Color.White else NudgeBlue)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(temp, color = if (isSelected) Color.White else NudgeDarkBrown, fontWeight = FontWeight.Bold, fontFamily = Fredoka)
+        Text(emoji, fontSize = 18.sp)
+        Text(value, fontWeight = FontWeight.SemiBold, color = NC.ink, fontSize = 15.sp)
+        Text(label, color = NC.muted, fontSize = 11.sp)
     }
 }
 
 @Composable
-fun WeeklyRow(day: String, icon: ImageVector, temps: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(day, modifier = Modifier.width(40.dp), fontWeight = FontWeight.Bold, color = NudgeDarkBrown, fontFamily = Fredoka)
-        Icon(icon, contentDescription = null, tint = NudgeBlue, modifier = Modifier.size(20.dp))
-        Text(temps, color = NudgeDarkBrown, fontWeight = FontWeight.Medium, fontFamily = Fredoka)
+private fun DayRow(day: DaySlot, today: LocalDate) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (day.date == today) "Today" else day.date.dayOfWeek.getDisplayName(JTextStyle.SHORT, Locale.US),
+            color = NC.ink,
+            fontWeight = FontWeight.Medium,
+            fontSize = 14.sp,
+            modifier = Modifier.width(60.dp)
+        )
+        Text(weatherEmoji(day.icon), fontSize = 20.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(if (day.pop >= 20) "💧${day.pop}%" else "", color = NC.blue, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text("${day.max}°", color = NC.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Text("  /  ${day.min}°", color = NC.muted, fontSize = 14.sp)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ME / SETTINGS
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MeScreen(
+    profile: Profile,
+    stats: UserStats,
+    tasks: List<TaskWithSubtasks>,
+    onBack: () -> Unit,
+    onProfileSaved: () -> Unit,
+    onRemindersChanged: (Boolean) -> Unit,
+    onReset: () -> Unit
+) {
+    var editing by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
+    val earned = earnedBadges(stats, tasks.map { it.task })
+    val level = 1 + stats.totalTasksCompleted / 10
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = bottom)
+    ) {
+        item { ScreenTitle("Me", onBack = onBack) }
+        item {
+            Row(
+                Modifier
+                    .padding(top = 12.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(NC.blue)
+                    .padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Avatar(profile.name, size = 60.dp, bg = Color.White, fg = LightNudge.blue)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(profile.name, color = NC.onBlue, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text("📍 ${profile.city} · Level $level learner", color = NC.onBlue.copy(alpha = 0.85f), fontSize = 13.sp)
+                }
+                NudgeMark(tint = Color.White.copy(alpha = 0.35f), size = 40.dp)
+            }
+        }
+        item {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProfileStat(stats.totalTasksCompleted.toString(), "tasks done", Modifier.weight(1f))
+                ProfileStat("%.1fh".format(Locale.US, stats.totalFocusMinutes / 60.0), "focused", Modifier.weight(1f))
+                ProfileStat(stats.longestStreak.toString(), "best streak", Modifier.weight(1f))
+            }
+        }
+        item { SectionHeader("Badges", count = earned.size) }
+        item {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                maxItemsInEachRow = 3
+            ) {
+                Badge.values().forEachIndexed { i, badge ->
+                    val got = badge in earned
+                    val bg = when (i % 5) {
+                        0 -> NC.mint
+                        1 -> NC.peach
+                        2 -> NC.lavender
+                        3 -> NC.butter
+                        else -> NC.blueSoft
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (got) bg else NC.surfaceAlt)
+                            .padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(if (got) badge.emoji else "🔒", fontSize = 24.sp, modifier = Modifier.alpha(if (got) 1f else 0.6f))
+                        Text(badge.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (got) NC.ink else NC.muted, textAlign = TextAlign.Center)
+                        Text(badge.hint, fontSize = 10.sp, color = NC.muted, textAlign = TextAlign.Center, lineHeight = 12.sp)
+                    }
+                }
+            }
+        }
+        item { SectionHeader("Settings") }
+        item {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(NC.surface)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+            ) {
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text("🌙  Appearance", color = NC.ink, fontSize = 15.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(NC.surfaceAlt)
+                            .padding(4.dp)
+                    ) {
+                        ThemeMode.values().forEach { mode ->
+                            val selected = profile.themeMode == mode
+                            Text(
+                                mode.label,
+                                textAlign = TextAlign.Center,
+                                color = if (selected) NC.onBlue else NC.muted,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                fontSize = 14.sp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (selected) NC.blue else Color.Transparent)
+                                    .clickable { profile.updateTheme(mode) }
+                                    .padding(vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = NC.line)
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🔔  Reminders", color = NC.ink, fontSize = 15.sp)
+                        Text("Notify me before tasks are due", color = NC.muted, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = profile.remindersEnabled,
+                        onCheckedChange = onRemindersChanged,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = NC.blue,
+                            uncheckedThumbColor = NC.muted,
+                            uncheckedTrackColor = NC.surfaceAlt,
+                            uncheckedBorderColor = NC.line
+                        )
+                    )
+                }
+                HorizontalDivider(color = NC.line)
+                SettingsLink("✏️  Edit name & city") { editing = true }
+                HorizontalDivider(color = NC.line)
+                SettingsLink("🗑️  Reset all data", color = NC.pinkInk) { confirmReset = true }
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                NudgeWordmark(tint = NC.muted.copy(alpha = 0.6f), height = 22.dp)
+                Text("Version 1.0", color = NC.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+
+    if (editing) {
+        var name by remember { mutableStateOf(profile.name) }
+        var city by remember { mutableStateOf(profile.city) }
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            containerColor = NC.bg,
+            shape = RoundedCornerShape(26.dp),
+            title = { Text("Edit profile", fontWeight = FontWeight.SemiBold, color = NC.ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FieldBox(name, { name = it.take(24) }, "Your name", leading = "👋", capitalization = KeyboardCapitalization.Words)
+                    FieldBox(city, { city = it.take(40) }, "City", leading = "📍", capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = name.isNotBlank() && city.isNotBlank(),
+                    onClick = {
+                        val cityChanged = !city.trim().equals(profile.city, ignoreCase = true)
+                        profile.save(name, city)
+                        editing = false
+                        if (cityChanged) onProfileSaved()
+                    }
+                ) { Text("Save", color = NC.blue, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel", color = NC.muted) } }
+        )
+    }
+
+    if (confirmReset) {
+        ConfirmDialog(
+            title = "Reset all data?",
+            text = "This deletes all tasks, classes, chat history, streaks and badges. Your name and city stay. This can't be undone.",
+            confirm = "Reset",
+            destructive = true,
+            onConfirm = { confirmReset = false; onReset() },
+            onDismiss = { confirmReset = false }
+        )
     }
 }
 
 @Composable
-fun SuggestionChip(text: String, onClick: () -> Unit = {}) {
+private fun ProfileStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(NC.surface)
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink)
+        Text(label, fontSize = 12.sp, color = NC.muted)
+    }
+}
+
+@Composable
+private fun SettingsLink(text: String, color: Color = NC.ink, onClick: () -> Unit) {
     Row(
-        modifier = Modifier
+        Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .background(NudgeLightBlue.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = null, tint = NudgeBlue, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(text = text, color = NudgeDarkBrown, fontSize = 14.sp, fontFamily = Fredoka)
+        Text(text, color = color, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = NC.muted)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// CELEBRATION
+// ---------------------------------------------------------------------------
+
+private data class Particle(val x: Float, val vx: Float, val vy: Float, val size: Float, val spin: Float, val color: Color)
+
+@Composable
+fun Confetti() {
+    val colors = listOf(LightNudge.blue, LightNudge.yellow, Color(0xFFFF8A65), Color(0xFF7FE0BE), Color(0xFFB9A8FF), Color(0xFFFF6B9A))
+    val particles = remember {
+        List(90) {
+            Particle(
+                x = Random.nextFloat(),
+                vx = (Random.nextFloat() - 0.5f) * 0.5f,
+                vy = 0.25f + Random.nextFloat() * 0.55f,
+                size = 6f + Random.nextFloat() * 8f,
+                spin = (Random.nextFloat() - 0.5f) * 900f,
+                color = colors.random()
+            )
+        }
+    }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(2200, easing = LinearEasing)) }
+    if (progress.value >= 1f) return
+    Canvas(Modifier.fillMaxSize()) {
+        val t = progress.value
+        val alpha = if (t > 0.75f) (1f - t) / 0.25f else 1f
+        particles.forEach { p ->
+            val x = (p.x + p.vx * t) * size.width
+            val y = -40f + (p.vy * t + 0.9f * t * t) * size.height
+            rotate(p.spin * t, Offset(x, y)) {
+                drawRect(p.color.copy(alpha = alpha), topLeft = Offset(x - p.size / 2, y - p.size / 4), size = Size(p.size, p.size / 2))
+            }
+        }
     }
 }

@@ -12,25 +12,35 @@ data class WeatherResponse(
     val wind: WindData
 )
 
-data class MainData(val temp: Double, val feels_like: Double, val humidity: Int)
-data class WeatherCondition(val main: String, val description: String, val icon: String)
+data class MainData(
+    val temp: Double,
+    val feels_like: Double,
+    val humidity: Int,
+    val temp_min: Double? = null,
+    val temp_max: Double? = null
+)
+
+data class WeatherCondition(val id: Int, val main: String, val description: String, val icon: String)
 data class WindData(val speed: Double)
 
-interface WeatherApiService {
-    @GET("weather")
-    suspend fun getCurrentWeather(
-        @Query("lat") lat: Double,
-        @Query("lon") lon: Double,
-        @Query("appid") apiKey: String,
-        @Query("units") units: String = "metric"
-    ): WeatherResponse
+data class ForecastResponse(val list: List<ForecastItem>, val city: ForecastCity?)
+data class ForecastItem(val dt: Long, val main: MainData, val weather: List<WeatherCondition>, val pop: Double?)
+data class ForecastCity(val name: String?)
 
+interface WeatherApiService {
     @GET("weather")
     suspend fun getWeatherByCity(
         @Query("q") city: String,
         @Query("appid") apiKey: String,
         @Query("units") units: String = "metric"
     ): WeatherResponse
+
+    @GET("forecast")
+    suspend fun getForecastByCity(
+        @Query("q") city: String,
+        @Query("appid") apiKey: String,
+        @Query("units") units: String = "metric"
+    ): ForecastResponse
 }
 
 object WeatherApi {

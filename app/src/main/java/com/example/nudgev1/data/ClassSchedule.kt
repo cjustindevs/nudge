@@ -8,6 +8,12 @@ data class ClassSchedule(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val subjectName: String,
     val room: String,
-    val startTime: String,
-    val endTime: String
-)
+    val startMinutes: Int = 8 * 60,
+    val endMinutes: Int = 9 * 60 + 30,
+    val days: Int = WEEKDAYS,
+    val colorIndex: Int = 0
+) {
+    companion object {
+        const val WEEKDAYS = 0b0011111
+    }
+}
