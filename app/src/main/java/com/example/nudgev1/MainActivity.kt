@@ -1087,6 +1087,7 @@ fun NudgeBottomBar(current: String?, onNavigate: (String) -> Unit, onAdd: () -> 
             .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.25f))
             .clip(RoundedCornerShape(24.dp))
             .background(NC.nav)
+            .then(if (NC.isDark) Modifier.border(1.dp, NC.line, RoundedCornerShape(24.dp)) else Modifier)
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
@@ -1559,7 +1560,7 @@ fun HomeScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("No classes yet", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
-                        Text("Add your schedule to see your next class here", color = NC.mintInk, fontSize = 12.sp)
+                        Text("Add your schedule to see what's next", color = NC.mintInk, fontSize = 12.sp)
                     }
                     Pill("+ Add", NC.mintInk, NC.mint)
                 }
