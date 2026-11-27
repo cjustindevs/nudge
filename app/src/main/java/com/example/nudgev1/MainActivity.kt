@@ -33,6 +33,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -105,7 +108,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -261,32 +263,34 @@ val NC: NudgeColors
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-private fun fredoka(weight: Int) = Font(
-    R.font.fredoka_variable,
-    weight = FontWeight(weight),
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+val Fredoka = FontFamily(
+    Font(R.font.fredoka_regular, FontWeight.Normal),
+    Font(R.font.fredoka_medium, FontWeight.Medium),
+    Font(R.font.fredoka_semibold, FontWeight.SemiBold),
+    Font(R.font.fredoka_bold, FontWeight.Bold)
 )
 
-val Fredoka = FontFamily(fredoka(400), fredoka(500), fredoka(600), fredoka(700))
-
 private val defaultTypography = Typography()
+
+private fun TextStyle.nudge(weight: FontWeight, spacing: Float) =
+    copy(fontFamily = Fredoka, fontWeight = weight, letterSpacing = spacing.sp)
+
 val NudgeTypography = Typography(
-    displayLarge = defaultTypography.displayLarge.copy(fontFamily = Fredoka),
-    displayMedium = defaultTypography.displayMedium.copy(fontFamily = Fredoka),
-    displaySmall = defaultTypography.displaySmall.copy(fontFamily = Fredoka),
-    headlineLarge = defaultTypography.headlineLarge.copy(fontFamily = Fredoka),
-    headlineMedium = defaultTypography.headlineMedium.copy(fontFamily = Fredoka),
-    headlineSmall = defaultTypography.headlineSmall.copy(fontFamily = Fredoka),
-    titleLarge = defaultTypography.titleLarge.copy(fontFamily = Fredoka),
-    titleMedium = defaultTypography.titleMedium.copy(fontFamily = Fredoka),
-    titleSmall = defaultTypography.titleSmall.copy(fontFamily = Fredoka),
-    bodyLarge = defaultTypography.bodyLarge.copy(fontFamily = Fredoka),
-    bodyMedium = defaultTypography.bodyMedium.copy(fontFamily = Fredoka),
-    bodySmall = defaultTypography.bodySmall.copy(fontFamily = Fredoka),
-    labelLarge = defaultTypography.labelLarge.copy(fontFamily = Fredoka),
-    labelMedium = defaultTypography.labelMedium.copy(fontFamily = Fredoka),
-    labelSmall = defaultTypography.labelSmall.copy(fontFamily = Fredoka)
+    displayLarge = defaultTypography.displayLarge.nudge(FontWeight.Bold, -1f),
+    displayMedium = defaultTypography.displayMedium.nudge(FontWeight.Bold, -0.8f),
+    displaySmall = defaultTypography.displaySmall.nudge(FontWeight.Bold, -0.6f),
+    headlineLarge = defaultTypography.headlineLarge.nudge(FontWeight.Bold, -0.5f),
+    headlineMedium = defaultTypography.headlineMedium.nudge(FontWeight.Bold, -0.4f),
+    headlineSmall = defaultTypography.headlineSmall.nudge(FontWeight.Bold, -0.3f),
+    titleLarge = defaultTypography.titleLarge.nudge(FontWeight.Bold, -0.3f),
+    titleMedium = defaultTypography.titleMedium.nudge(FontWeight.SemiBold, 0f),
+    titleSmall = defaultTypography.titleSmall.nudge(FontWeight.SemiBold, 0f),
+    bodyLarge = defaultTypography.bodyLarge.nudge(FontWeight.Medium, 0f),
+    bodyMedium = defaultTypography.bodyMedium.nudge(FontWeight.Medium, 0f),
+    bodySmall = defaultTypography.bodySmall.nudge(FontWeight.Medium, 0f),
+    labelLarge = defaultTypography.labelLarge.nudge(FontWeight.SemiBold, 0f),
+    labelMedium = defaultTypography.labelMedium.nudge(FontWeight.SemiBold, 0f),
+    labelSmall = defaultTypography.labelSmall.nudge(FontWeight.SemiBold, 0f)
 )
 
 @Composable
@@ -671,7 +675,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, count: Int? = nu
         modifier = modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = NC.ink)
+        Text(title, fontSize = 17.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, color = NC.ink)
         if (count != null) {
             Spacer(Modifier.width(8.dp))
             Pill(count.toString(), NC.surfaceAlt, NC.muted)
@@ -877,7 +881,7 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier, onBack: (() -> Uni
             IconSquareButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
             Spacer(Modifier.width(12.dp))
         }
-        Text(title, fontSize = if (onBack != null) 22.sp else 28.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, modifier = Modifier.weight(1f))
+        Text(title, fontSize = if (onBack != null) 22.sp else 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = NC.ink, modifier = Modifier.weight(1f))
         trailing()
     }
 }
@@ -1010,7 +1014,7 @@ val ReminderOptions = listOf<Int?>(null, 0, 15, 60, 1440)
 val BarSpace: Dp
     @Composable get() = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 104.dp
 
-private val TabRoutes = listOf("home", "tasks", "calendar", "study")
+private val TabRoutes = listOf("home", "tasks", "calendar", "study", "me")
 
 data class TaskSheetRequest(val item: TaskWithSubtasks?, val presetDate: LocalDate? = null)
 data class ClassSheetRequest(val item: ClassSchedule?)
@@ -1104,7 +1108,7 @@ fun NudgeApp(profile: Profile) {
                     focusVm = focusVm,
                     onToggle = onToggle,
                     onEdit = onEdit,
-                    onOpen = { nav.navigate(it) },
+                    onOpen = { if (it in TabRoutes) goTab(it) else nav.navigate(it) },
                     onGoTab = { goTab(it) },
                     onAddClass = { classSheet = ClassSheetRequest(null) },
                     onEditClass = { classSheet = ClassSheetRequest(it) },
@@ -1149,7 +1153,6 @@ fun NudgeApp(profile: Profile) {
                     profile = profile,
                     stats = stats,
                     tasks = tasks,
-                    onBack = { nav.popBackStack() },
                     onProfileSaved = { weatherVm.fetchWeatherForCity(profile.city, force = true) },
                     onRemindersChanged = { enabled ->
                         profile.updateReminders(enabled)
@@ -1189,6 +1192,7 @@ fun NudgeApp(profile: Profile) {
         ) {
             NudgeBottomBar(
                 current = route,
+                showAdd = route in setOf("home", "tasks", "calendar"),
                 onNavigate = { goTab(it) },
                 onAdd = { taskSheet = TaskSheetRequest(null) }
             )
@@ -1269,68 +1273,84 @@ fun formatReminderTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): Str
     }
 }
 
+private data class NavTab(val route: String, val label: String, val icon: ImageVector)
+
+private val NavTabs = listOf(
+    NavTab("home", "Home", Icons.Outlined.Home),
+    NavTab("tasks", "Tasks", Icons.Outlined.CheckCircle),
+    NavTab("calendar", "Schedule", Icons.Outlined.Schedule),
+    NavTab("study", "Nudgy", Icons.Outlined.Chat),
+    NavTab("me", "Me", Icons.Outlined.People)
+)
+
 @Composable
-fun NudgeBottomBar(current: String?, onNavigate: (String) -> Unit, onAdd: () -> Unit) {
+fun NudgeBottomBar(current: String?, showAdd: Boolean, onNavigate: (String) -> Unit, onAdd: () -> Unit) {
+    val itemWidth = 54.dp
+    val itemHeight = 46.dp
+    val selectedIndex = NavTabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
+    val indicatorX by animateDpAsState(
+        targetValue = itemWidth * selectedIndex,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "navIndicator"
+    )
     Row(
         modifier = Modifier
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .fillMaxWidth()
-            .height(66.dp)
-            .shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = NC.nav, spotColor = NC.nav)
-            .clip(RoundedCornerShape(26.dp))
-            .background(Brush.verticalGradient(listOf(NC.nav, NC.nav.copy(red = NC.nav.red * 0.82f, green = NC.nav.green * 0.82f))))
-            .padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+            .padding(bottom = 12.dp)
+            .fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BarItem(Icons.Outlined.Home, Icons.Rounded.Home, "Home", current == "home") { onNavigate("home") }
-        BarItem(Icons.Outlined.TaskAlt, Icons.Rounded.TaskAlt, "Tasks", current == "tasks") { onNavigate("tasks") }
         Box(
             modifier = Modifier
-                .size(50.dp)
-                .clip(RoundedCornerShape(17.dp))
-                .background(NC.yellow)
-                .bounceClick(onAdd),
-            contentAlignment = Alignment.Center
+                .shadow(18.dp, RoundedCornerShape(50), ambientColor = NC.nav, spotColor = NC.nav)
+                .clip(RoundedCornerShape(50))
+                .background(NC.nav)
+                .padding(8.dp)
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "New task", tint = LightNudge.ink, modifier = Modifier.size(30.dp))
+            Box(
+                Modifier
+                    .offset(x = indicatorX)
+                    .size(itemWidth, itemHeight)
+                    .clip(RoundedCornerShape(50))
+                    .background(NC.yellow)
+            )
+            Row {
+                NavTabs.forEach { tab ->
+                    val selected = tab.route == current
+                    val tint by animateColorAsState(if (selected) LightNudge.ink else Color.White, label = "navTint")
+                    Box(
+                        modifier = Modifier
+                            .size(itemWidth, itemHeight)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { onNavigate(tab.route) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(tab.icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
         }
-        BarItem(Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, "Calendar", current == "calendar") { onNavigate("calendar") }
-        BarItem(Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome, "Nudgy", current == "study") { onNavigate("study") }
-    }
-}
-
-@Composable
-private fun RowScope.BarItem(icon: ImageVector, selectedIcon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    val pillColor by animateColorAsState(if (selected) NC.yellow else Color.Transparent, label = "barPill")
-    val iconColor by animateColorAsState(if (selected) LightNudge.ink else NC.navContent, label = "barIcon")
-    val pillWidth by animateFloatAsState(if (selected) 48f else 30f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "barPillWidth")
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            Modifier
-                .size(width = pillWidth.dp, height = 28.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(pillColor),
-            contentAlignment = Alignment.Center
+        AnimatedVisibility(
+            visible = showAdd,
+            enter = fadeIn() + expandHorizontally(),
+            exit = fadeOut() + shrinkHorizontally()
         ) {
-            Icon(if (selected) selectedIcon else icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(21.dp))
+            Row {
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .size(62.dp)
+                        .shadow(14.dp, CircleShape, ambientColor = NC.yellow, spotColor = NC.yellow)
+                        .clip(CircleShape)
+                        .background(NC.yellow)
+                        .bounceClick(onAdd),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "New task", tint = LightNudge.ink, modifier = Modifier.size(30.dp))
+                }
+            }
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            label,
-            fontSize = 10.5.sp,
-            color = if (selected) Color.White else NC.navContent,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1
-        )
     }
 }
 
@@ -1505,7 +1525,7 @@ private fun QuestionStep(
             NudgeMark(tint = Color.White, size = 36.dp)
         }
         Spacer(Modifier.height(24.dp))
-        Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 34.sp)
+        Text(title, fontSize = 28.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, color = NC.ink, lineHeight = 34.sp)
         Spacer(Modifier.height(8.dp))
         Text(subtitle, fontSize = 15.sp, color = NC.muted)
         Spacer(Modifier.height(24.dp))
@@ -1601,7 +1621,7 @@ fun HomeScreen(
                     else -> Icons.Rounded.Bedtime
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${greetingFor(now.hour)}, ${profile.name}!", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 31.sp, modifier = Modifier.weight(1f, fill = false))
+                    Text("${greetingFor(now.hour)}, ${profile.name}!", fontSize = 26.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, color = NC.ink, lineHeight = 31.sp, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(8.dp))
                     Icon(greetIcon, contentDescription = null, tint = Color(0xFFF5A623), modifier = Modifier.size(26.dp))
                 }
@@ -1617,7 +1637,8 @@ fun HomeScreen(
                         }
                     },
                     fontSize = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.4).sp,
+                    fontWeight = FontWeight.Bold,
                     color = NC.ink,
                     lineHeight = 31.sp
                 )
@@ -1683,7 +1704,7 @@ fun HomeScreen(
                         Icon(if (weather.hasData) weatherIcon(weather.icon) else Icons.Rounded.WbCloudy, contentDescription = null, tint = NC.butterInk, modifier = Modifier.align(Alignment.TopEnd).size(28.dp))
                         Column {
                             Text(weather.city.ifBlank { profile.city }, color = NC.butterInk, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 34.dp))
-                            Text(weather.temp?.let { "$it°" } ?: "--°", color = NC.ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                            Text(weather.temp?.let { "$it°" } ?: "--°", color = NC.ink, fontSize = 28.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold)
                             Text(
                                 when {
                                     weather.missingKey -> "Tap to set up"
@@ -1703,7 +1724,7 @@ fun HomeScreen(
                         Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = NC.peachInk, modifier = Modifier.align(Alignment.TopEnd).size(28.dp))
                         Column {
                             Text("Streak", color = NC.peachInk, fontSize = 12.sp)
-                            Text("$streak ${if (streak == 1) "day" else "days"}", color = NC.ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                            Text("$streak ${if (streak == 1) "day" else "days"}", color = NC.ink, fontSize = 26.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold)
                             Text("Best: ${stats.longestStreak}", color = NC.peachInk, fontSize = 12.sp)
                         }
                     }
@@ -1832,7 +1853,7 @@ fun HomeScreen(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
             Column(Modifier.padding(horizontal = 18.dp).padding(bottom = 28.dp)) {
-                Text("Coming up", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink)
+                Text("Coming up", fontSize = 22.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, color = NC.ink)
                 Text("Overdue and due in the next 24 hours", fontSize = 13.sp, color = NC.muted)
                 Spacer(Modifier.height(14.dp))
                 if (alerts.isEmpty()) {
@@ -2330,7 +2351,7 @@ fun TaskSheet(
                 .padding(bottom = 24.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (start == null) "New task" else "Edit task", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, modifier = Modifier.weight(1f))
+                Text(if (start == null) "New task" else "Edit task", fontSize = 22.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, color = NC.ink, modifier = Modifier.weight(1f))
                 if (onDelete != null) {
                     IconSquareButton(Icons.Rounded.DeleteOutline, "Delete task", bg = NC.pink, tint = NC.pinkInk, onClick = onDelete)
                 }
@@ -2666,7 +2687,7 @@ fun CalendarScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconSquareButton(Icons.Rounded.ChevronLeft, "Previous month", bg = NC.bg) { month = month.minusMonths(1) }
                     AnimatedContent(month, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "month", modifier = Modifier.weight(1f)) { m ->
-                        Text(m.format(monthTitleFmt), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = NC.ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                        Text(m.format(monthTitleFmt), fontWeight = FontWeight.Bold, fontSize = 17.sp, letterSpacing = (-0.4).sp, color = NC.ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
                     IconSquareButton(Icons.Rounded.ChevronRight, "Next month", bg = NC.bg) { month = month.plusMonths(1) }
                 }
@@ -2931,7 +2952,7 @@ fun ClassSheet(
                 .padding(bottom = 24.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (initial == null) "New class" else "Edit class", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, modifier = Modifier.weight(1f))
+                Text(if (initial == null) "New class" else "Edit class", fontSize = 22.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, color = NC.ink, modifier = Modifier.weight(1f))
                 if (onDelete != null) {
                     IconSquareButton(Icons.Rounded.DeleteOutline, "Delete class", bg = NC.pink, tint = NC.pinkInk) { confirmDelete = true }
                 }
@@ -3278,7 +3299,7 @@ fun FocusScreen(viewModel: FocusViewModel, routeTaskId: Int, tasks: List<Task>, 
                 IconSquareButton(Icons.Rounded.Close, "Close", bg = Color.White.copy(alpha = 0.1f), tint = Color.White) {
                     if (state.started) confirmExit = true else onClose()
                 }
-                Text("Focus mode", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Text("Focus mode", color = Color.White, fontSize = 17.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 Spacer(Modifier.size(42.dp))
             }
             Spacer(Modifier.height(18.dp))
@@ -3314,7 +3335,7 @@ fun FocusScreen(viewModel: FocusViewModel, routeTaskId: Int, tasks: List<Task>, 
                     drawArc(accentAnimated, -90f, 360f * ringProgress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(formatClock(state.remainingSec), color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                    Text(formatClock(state.remainingSec), color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     Text(
                         when {
                             state.running && state.mode == FocusMode.FOCUS -> "stay with it"
@@ -3479,7 +3500,7 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Nudgy", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = NC.ink)
+                Text("Nudgy", fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = (-0.4).sp, color = NC.ink)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (viewModel.hasKey) NC.mintInk else NC.muted))
                     Spacer(Modifier.width(5.dp))
@@ -3847,7 +3868,7 @@ fun WeatherScreen(
                                 Text(weather.city, color = NC.butterInk, fontSize = 14.sp)
                             }
                             Spacer(Modifier.height(18.dp))
-                            Text("${weather.temp}°", color = NC.ink, fontSize = 68.sp, fontWeight = FontWeight.SemiBold, lineHeight = 70.sp)
+                            Text("${weather.temp}°", color = NC.ink, fontSize = 68.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, lineHeight = 70.sp)
                             Text("${weather.condition} · Feels like ${weather.feelsLike}°", color = NC.peachInk, fontSize = 14.sp)
                         }
                     }
@@ -4003,7 +4024,6 @@ fun MeScreen(
     profile: Profile,
     stats: UserStats,
     tasks: List<TaskWithSubtasks>,
-    onBack: () -> Unit,
     onProfileSaved: () -> Unit,
     onRemindersChanged: (Boolean) -> Unit,
     onReset: () -> Unit
@@ -4015,13 +4035,13 @@ fun MeScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notificationsAllowed = NotificationHelper.canNotify(context) }
     val earned = earnedBadges(stats, tasks.map { it.task })
     val level = 1 + stats.totalTasksCompleted / 10
-    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+    val bottom = BarSpace
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = bottom)
     ) {
-        item { ScreenTitle("Me", onBack = onBack) }
+        item { ScreenTitle("Me") }
         item {
             Row(
                 Modifier
@@ -4035,7 +4055,7 @@ fun MeScreen(
                 Avatar(profile.name, size = 60.dp, bg = Color.White, fg = LightNudge.blue)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(profile.name, color = NC.onBlue, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text(profile.name, color = NC.onBlue, fontSize = 22.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Place, contentDescription = null, tint = NC.onBlue.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(3.dp))
@@ -4238,7 +4258,7 @@ private fun ProfileStat(value: String, label: String, modifier: Modifier = Modif
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = NC.ink)
+        Text(value, fontSize = 22.sp, letterSpacing = (-0.4).sp, fontWeight = FontWeight.Bold, color = NC.ink)
         Text(label, fontSize = 12.sp, color = NC.muted)
     }
 }
