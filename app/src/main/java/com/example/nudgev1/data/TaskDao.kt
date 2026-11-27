@@ -22,7 +22,7 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getTask(id: Int): Task?
 
-    @Query("SELECT * FROM tasks WHERE isCompleted = 0 AND dueAt IS NOT NULL AND reminderMinutes IS NOT NULL")
+    @Query("SELECT * FROM tasks WHERE isCompleted = 0 AND dueAt IS NOT NULL AND (reminderMinutes IS NOT NULL OR alarm = 1)")
     suspend fun getTasksWithReminders(): List<Task>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

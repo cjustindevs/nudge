@@ -5,6 +5,10 @@
         <item name="android:windowBackground">@color/nudge_cream</item>
     </style>
 
+    <style name="Theme.NudgeAlarm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nudge_blue</item>
+    </style>
+
     <style name="Theme.Nudge.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/nudge_blue</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>

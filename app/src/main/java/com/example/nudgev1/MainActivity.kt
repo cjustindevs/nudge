@@ -6,11 +6,15 @@ import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -24,6 +28,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -75,6 +80,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -148,6 +154,8 @@ import com.example.nudgev1.weather.rainDuringClass
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -403,6 +411,240 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+data class AlarmInfo(val taskId: Int, val title: String, val due: Long, val subject: String) {
+    val isPreview: Boolean get() = taskId == NotificationHelper.PREVIEW_ALARM_ID
+
+    companion object {
+        fun from(intent: Intent) = AlarmInfo(
+            taskId = intent.getIntExtra(NotificationHelper.EXTRA_TASK_ID, NotificationHelper.PREVIEW_ALARM_ID),
+            title = intent.getStringExtra(NotificationHelper.EXTRA_TITLE) ?: "A task",
+            due = intent.getLongExtra(NotificationHelper.EXTRA_DUE, 0L),
+            subject = intent.getStringExtra(NotificationHelper.EXTRA_SUBJECT) ?: ""
+        )
+    }
+}
+
+/** Full-screen page shown over the lock screen while a due alarm rings. */
+class AlarmActivity : ComponentActivity() {
+    private var info by mutableStateOf(AlarmInfo(NotificationHelper.PREVIEW_ALARM_ID, "", 0L, ""))
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        info = AlarmInfo.from(intent)
+        val mode = Profile(this).themeMode
+
+        setContent {
+            NudgeTheme(mode = mode) {
+                LaunchedEffect(Unit) {
+                    AlarmEvents.stopped.collect { if (it == info.taskId) finish() }
+                }
+                BackHandler { }
+                AlarmScreen(
+                    info = info,
+                    onDone = {
+                        val app = applicationContext
+                        val id = info.taskId
+                        CoroutineScope(Dispatchers.IO).launch { NotificationHelper.completeFromAlarm(app, id) }
+                        if (!info.isPreview) Toast.makeText(this, "Nice work! Marked as done.", Toast.LENGTH_SHORT).show()
+                        finish()
+                    },
+                    onSnooze = {
+                        NotificationHelper.snoozeAlarm(this, info.taskId, info.title, info.due, info.subject)
+                        if (!info.isPreview) {
+                            Toast.makeText(this, "Snoozed for ${NotificationHelper.SNOOZE_MINUTES} minutes", Toast.LENGTH_SHORT).show()
+                        }
+                        finish()
+                    },
+                    onStop = {
+                        NotificationHelper.stopAlarm(this, info.taskId)
+                        finish()
+                    }
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        info = AlarmInfo.from(intent)
+    }
+}
+
+@Composable
+fun AlarmScreen(info: AlarmInfo, onDone: () -> Unit, onSnooze: () -> Unit, onStop: () -> Unit) {
+    SystemBarIcons(lightIcons = true)
+    val now by produceState(ZonedDateTime.now()) {
+        while (true) {
+            value = ZonedDateTime.now()
+            delay(1_000)
+        }
+    }
+    val pulse = rememberInfiniteTransition(label = "alarmPulse")
+    val ring by pulse.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1_800, easing = LinearOutSlowInEasing)), label = "alarmRing"
+    )
+    val wiggle by pulse.animateFloat(
+        -9f, 9f, infiniteRepeatable(tween(180, easing = LinearEasing), RepeatMode.Reverse), label = "alarmWiggle"
+    )
+    val nowMillis = now.toInstant().toEpochMilli()
+    val dueLabel = when {
+        info.isPreview -> "Preview"
+        info.due > 0L && info.due < nowMillis - 90_000L -> "Was due ${formatTime(info.due)}"
+        else -> "Due now"
+    }
+    val white = Color.White
+    val ink = LightNudge.ink
+    val yellow = LightNudge.yellow
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(LightNudge.nav)
+    ) {
+        AmbientBlobs(accent = yellow, active = true)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    now.format(DateTimeFormatter.ofPattern("h:mm", Locale.US)),
+                    color = white,
+                    fontSize = 68.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-2).sp
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    now.format(DateTimeFormatter.ofPattern("a", Locale.US)),
+                    color = white.copy(alpha = 0.8f),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 14.dp)
+                )
+            }
+            Text(
+                now.format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)),
+                color = white.copy(alpha = 0.75f),
+                fontSize = 15.sp
+            )
+
+            Spacer(Modifier.weight(1f))
+
+            Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    for (k in 0..2) {
+                        val p = (ring + k / 3f) % 1f
+                        drawCircle(
+                            color = yellow.copy(alpha = (1f - p) * 0.45f),
+                            radius = size.minDimension * (0.27f + 0.23f * p),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                    }
+                }
+                Box(
+                    Modifier
+                        .size(124.dp)
+                        .shadow(24.dp, CircleShape, ambientColor = yellow, spotColor = yellow)
+                        .clip(CircleShape)
+                        .background(yellow),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Alarm,
+                        contentDescription = null,
+                        tint = ink,
+                        modifier = Modifier
+                            .size(62.dp)
+                            .rotate(wiggle)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Pill(dueLabel, white.copy(alpha = 0.18f), white)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                info.title,
+                color = white,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                lineHeight = 34.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (info.subject.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    info.subject,
+                    color = white.copy(alpha = 0.75f),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .shadow(16.dp, RoundedCornerShape(50), ambientColor = yellow, spotColor = yellow)
+                    .clip(RoundedCornerShape(50))
+                    .background(yellow)
+                    .bounceClick(onDone),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Mark as done", color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AlarmSecondaryButton(Icons.Rounded.Snooze, "Snooze ${NotificationHelper.SNOOZE_MINUTES} min", Modifier.weight(1f), onSnooze)
+                AlarmSecondaryButton(Icons.Rounded.AlarmOff, "Stop", Modifier.weight(1f), onStop)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun AlarmSecondaryButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.16f))
+            .bounceClick(onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1227,13 +1469,18 @@ fun NudgeApp(profile: Profile) {
             onSave = { task, subtasks ->
                 taskVm.saveTask(task, subtasks)
                 taskSheet = null
-                if (task.reminderMinutes != null && task.dueAt != null && !task.isCompleted) {
-                    val trigger = reminderTrigger(task.dueAt, task.reminderMinutes, System.currentTimeMillis())
+                if ((task.reminderMinutes != null || task.alarm) && task.dueAt != null && !task.isCompleted) {
+                    val now = System.currentTimeMillis()
+                    val remindAt = taskReminderTrigger(task, now)
+                    val alarmAt = alarmTrigger(task, now)
                     when {
                         !profile.remindersEnabled -> showMessage("Reminders are off in Me → Settings")
                         !NotificationHelper.canNotify(context) -> showMessage("Notifications are blocked", "Allow") { openNotificationSettings(context) }
-                        trigger == null -> showMessage("That due time has passed, so no reminder was set")
-                        else -> showMessage("Reminder set for ${formatReminderTime(trigger)}")
+                        remindAt == null && alarmAt == null -> showMessage("That due time has passed, so no reminder was set")
+                        alarmAt != null && remindAt != null ->
+                            showMessage("Reminder ${formatReminderTime(remindAt)}, alarm at ${formatTime(alarmAt)}")
+                        alarmAt != null -> showMessage("Alarm set for ${formatReminderTime(alarmAt)}")
+                        else -> showMessage("Reminder set for ${formatReminderTime(remindAt!!)}")
                     }
                 }
             },
@@ -1260,6 +1507,15 @@ fun openNotificationSettings(context: Context) {
         addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     runCatching { context.startActivity(intent) }
+}
+
+fun openFullScreenAlarmSettings(context: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= 34) {
+        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}"))
+    } else {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 fun formatReminderTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
@@ -1876,7 +2132,11 @@ fun HomeScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.task.title, fontWeight = FontWeight.SemiBold, color = NC.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(reminderLabel(item.task.reminderMinutes), color = NC.muted, fontSize = 12.sp)
+                                Text(
+                                    if (item.task.alarm) "Alarm at ${formatTime(item.task.dueAt!!)}" else reminderLabel(item.task.reminderMinutes),
+                                    color = NC.muted,
+                                    fontSize = 12.sp
+                                )
                             }
                             Pill(
                                 relativeDue(item.task.dueAt!!, now),
@@ -2193,6 +2453,10 @@ fun TaskRow(
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.Rounded.Repeat, contentDescription = "Repeats", tint = NC.blue, modifier = Modifier.size(14.dp))
                     }
+                    if (task.alarm && !task.isCompleted && task.dueAt != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Rounded.Alarm, contentDescription = "Alarm on", tint = NC.blue, modifier = Modifier.size(14.dp))
+                    }
                 }
                 if (steps.isNotEmpty()) {
                     Row(
@@ -2297,6 +2561,7 @@ fun TaskSheet(
     var time by remember { mutableStateOf(startDue?.toLocalTime() ?: LocalTime.of(23, 59)) }
     var reminder by remember { mutableStateOf(if (start != null) start.reminderMinutes else 60) }
     var repeat by remember { mutableStateOf(Repeat.from(start?.repeat)) }
+    var alarm by remember { mutableStateOf(start?.alarm ?: false) }
     val steps = remember { mutableStateListOf<Subtask>().apply { addAll(initial?.subtasks?.sortedBy { it.position } ?: emptyList()) } }
     var newStep by remember { mutableStateOf("") }
     var titleError by remember { mutableStateOf(false) }
@@ -2331,7 +2596,8 @@ fun TaskSheet(
             isCompleted = start?.isCompleted ?: false,
             completedAt = start?.completedAt,
             studyDuration = start?.studyDuration ?: 0L,
-            repeat = if (dueAt != null && repeat != Repeat.NONE) repeat.name else null
+            repeat = if (dueAt != null && repeat != Repeat.NONE) repeat.name else null,
+            alarm = dueAt != null && alarm
         )
         onSave(task, steps.toList())
     }
@@ -2456,7 +2722,9 @@ fun TaskSheet(
 
             val previewDue = date?.atTime(time)?.atZone(zone)?.toInstant()?.toEpochMilli()
             val previewTrigger = reminderTrigger(previewDue, reminder, System.currentTimeMillis())
-            if (previewDue != null && reminder != null) {
+            // When the alarm rings at the same moment, the alarm row already says so.
+            val coveredByAlarm = alarm && previewTrigger != null && previewTrigger == previewDue
+            if (previewDue != null && reminder != null && !coveredByAlarm) {
                 Text(
                     when {
                         previewTrigger == null -> "This time has already passed"
@@ -2466,6 +2734,54 @@ fun TaskSheet(
                     color = if (previewTrigger == null) NC.pinkInk else NC.muted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 6.dp, start = 6.dp)
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            val alarmOn = alarm && date != null
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (alarmOn) NC.butter else NC.surface)
+                    .clickable(enabled = date != null) { alarm = !alarm }
+                    .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    if (alarmOn) Icons.Rounded.AlarmOn else Icons.Rounded.Alarm,
+                    contentDescription = null,
+                    tint = when {
+                        date == null -> NC.muted
+                        alarmOn -> NC.butterInk
+                        else -> NC.blue
+                    },
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Alarm when due", color = NC.ink, fontSize = 14.sp)
+                    Text(
+                        when {
+                            date == null -> "Set a date first"
+                            alarmOn -> "Rings at ${formatMinutesOfDay(time.hour * 60 + time.minute)} until you stop it"
+                            else -> "Ring like an alarm clock at the due time"
+                        },
+                        color = if (alarmOn) NC.butterInk else NC.muted,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = alarmOn,
+                    onCheckedChange = { alarm = it },
+                    enabled = date != null,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = NC.blue,
+                        uncheckedThumbColor = NC.muted,
+                        uncheckedTrackColor = NC.surfaceAlt,
+                        uncheckedBorderColor = NC.line
+                    )
                 )
             }
 
@@ -4032,7 +4348,11 @@ fun MeScreen(
     var editing by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
     var notificationsAllowed by remember { mutableStateOf(NotificationHelper.canNotify(context)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notificationsAllowed = NotificationHelper.canNotify(context) }
+    var alarmScreenAllowed by remember { mutableStateOf(NotificationHelper.canShowAlarmScreen(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        notificationsAllowed = NotificationHelper.canNotify(context)
+        alarmScreenAllowed = NotificationHelper.canShowAlarmScreen(context)
+    }
     val earned = earnedBadges(stats, tasks.map { it.task })
     val level = 1 + stats.totalTasksCompleted / 10
     val bottom = BarSpace
@@ -4149,8 +4469,8 @@ fun MeScreen(
                 HorizontalDivider(color = NC.line)
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        SettingLabel(Icons.Rounded.NotificationsActive, "Reminders")
-                        Text("Notify me before tasks are due", color = NC.muted, fontSize = 12.sp)
+                        SettingLabel(Icons.Rounded.NotificationsActive, "Reminders & alarms")
+                        Text("Notify me before tasks are due and ring their alarms", color = NC.muted, fontSize = 12.sp)
                     }
                     Switch(
                         checked = profile.remindersEnabled,
@@ -4186,6 +4506,29 @@ fun MeScreen(
                         )
                     } else {
                         Pill("Allow", NC.pinkInk, NC.pink, modifier = Modifier.clickable { openNotificationSettings(context) })
+                    }
+                }
+                HorizontalDivider(color = NC.line)
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        SettingLabel(Icons.Rounded.Alarm, "Due alarms")
+                        Text(
+                            if (alarmScreenAllowed) "Rings over your lock screen" else "Only shows as a banner. Allow the full-screen alarm",
+                            color = if (alarmScreenAllowed) NC.muted else NC.pinkInk,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (alarmScreenAllowed || Build.VERSION.SDK_INT < 34) {
+                        Pill(
+                            "Try it",
+                            NC.blueSoft,
+                            NC.blue,
+                            modifier = Modifier.clickable {
+                                if (notificationsAllowed) NotificationHelper.previewAlarm(context) else openNotificationSettings(context)
+                            }
+                        )
+                    } else {
+                        Pill("Allow", NC.pinkInk, NC.pink, modifier = Modifier.clickable { openFullScreenAlarmSettings(context) })
                     }
                 }
                 HorizontalDivider(color = NC.line)

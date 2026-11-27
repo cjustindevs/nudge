@@ -1,6 +1,7 @@
 package com.example.nudgev1
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.nudgev1.data.AppDatabase
@@ -88,7 +89,7 @@ fun visibleStreak(stats: UserStats, today: Long): Int {
     return if (last >= today - 1) stats.currentStreak else 0
 }
 
-fun formatTime(millis: Long, zone: ZoneId): String =
+fun formatTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
     Instant.ofEpochMilli(millis).atZone(zone).format(timeFmt)
 
 fun formatMinutesOfDay(minutes: Int): String =
@@ -195,6 +196,24 @@ suspend fun recordFocus(db: AppDatabase, taskId: Int?, minutes: Long) {
     dao.insertOrUpdateStats(stats.copy(totalFocusMinutes = stats.totalFocusMinutes + minutes))
 }
 
+/** Completes a task the same way everywhere (app, alarm screen): stats, streak and the next repeat. */
+suspend fun markTaskDone(context: Context, task: Task, now: Long = System.currentTimeMillis()) {
+    if (task.isCompleted) return
+    val dao = AppDatabase.getDatabase(context).taskDao()
+    val firstTime = task.completedAt == null
+    dao.updateTask(task.copy(isCompleted = true, completedAt = task.completedAt ?: now))
+    NotificationHelper.cancel(context, task.id)
+    if (!firstTime) return
+    val stats = dao.getUserStatsOnce() ?: UserStats()
+    dao.insertOrUpdateStats(applyCompletion(stats, LocalDate.now().toEpochDay()))
+    val due = task.dueAt ?: return
+    val next = nextOccurrence(due, Repeat.from(task.repeat), now, ZoneId.systemDefault()) ?: return
+    val copy = task.copy(id = 0, dueAt = next, isCompleted = false, completedAt = null, studyDuration = 0L)
+    val id = dao.insertTask(copy).toInt()
+    dao.replaceSubtasks(id, dao.getSubtasks(task.id).map { it.copy(done = false) })
+    NotificationHelper.schedule(context, copy.copy(id = id))
+}
+
 class TaskViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getDatabase(application)
     private val dao = db.taskDao()
@@ -224,30 +243,13 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             if (!task.isCompleted) {
-                val firstTime = task.completedAt == null
-                val updated = task.copy(isCompleted = true, completedAt = task.completedAt ?: now)
-                dao.updateTask(updated)
-                NotificationHelper.cancel(app, task.id)
-                if (firstTime) {
-                    val stats = dao.getUserStatsOnce() ?: UserStats()
-                    dao.insertOrUpdateStats(applyCompletion(stats, LocalDate.now().toEpochDay()))
-                    spawnNextOccurrence(task, now)
-                }
+                markTaskDone(app, task, now)
             } else {
                 val updated = task.copy(isCompleted = false)
                 dao.updateTask(updated)
                 NotificationHelper.schedule(app, updated)
             }
         }
-    }
-
-    private suspend fun spawnNextOccurrence(task: Task, now: Long) {
-        val due = task.dueAt ?: return
-        val next = nextOccurrence(due, Repeat.from(task.repeat), now, ZoneId.systemDefault()) ?: return
-        val copy = task.copy(id = 0, dueAt = next, isCompleted = false, completedAt = null, studyDuration = 0L)
-        val id = dao.insertTask(copy).toInt()
-        dao.replaceSubtasks(id, dao.getSubtasks(task.id).map { it.copy(done = false) })
-        NotificationHelper.schedule(app, copy.copy(id = id))
     }
 
     fun setSubtaskDone(subtask: Subtask, done: Boolean) {

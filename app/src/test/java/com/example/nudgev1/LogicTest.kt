@@ -365,4 +365,36 @@ class LogicTest {
         val result = widgetTasks(listOf(later, done, today, noDate, overdue), now, limit = 3)
         assertEquals(listOf("overdue", "today", "later"), result.map { it.title })
     }
+
+    // --- due alarm ---
+    @Test
+    fun alarmTrigger_ringsAtDueTime() {
+        val due = millis(2026, 11, 24, 15, 0)
+        val t = task(due).copy(alarm = true)
+        assertEquals(due, alarmTrigger(t, millis(2026, 11, 24, 10, 0)))
+    }
+
+    @Test
+    fun alarmTrigger_offDonePastOrNoDate_isNull() {
+        val now = millis(2026, 11, 24, 10, 0)
+        val due = millis(2026, 11, 24, 15, 0)
+        assertNull(alarmTrigger(task(due), now))
+        assertNull(alarmTrigger(task(due, done = true).copy(alarm = true), now))
+        assertNull(alarmTrigger(task(millis(2026, 11, 24, 9, 0)).copy(alarm = true), now))
+        assertNull(alarmTrigger(task(null).copy(alarm = true), now))
+    }
+
+    @Test
+    fun taskReminderTrigger_skipsReminderThatWouldRingWithTheAlarm() {
+        val now = millis(2026, 11, 24, 10, 0)
+        val due = millis(2026, 11, 24, 15, 0)
+        assertNull(taskReminderTrigger(task(due).copy(reminderMinutes = 0, alarm = true), now))
+        assertEquals(due - 60 * 60_000L, taskReminderTrigger(task(due).copy(reminderMinutes = 60, alarm = true), now))
+        assertEquals(due, taskReminderTrigger(task(due).copy(reminderMinutes = 0), now))
+    }
+
+    @Test
+    fun snoozeUntil_addsMinutes() {
+        assertEquals(1_000L + 10 * 60_000L, snoozeUntil(1_000L, 10))
+    }
 }

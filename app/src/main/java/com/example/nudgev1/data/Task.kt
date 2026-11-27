@@ -1,5 +1,6 @@
 package com.example.nudgev1.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -19,7 +20,8 @@ data class Task(
     val isCompleted: Boolean = false,
     val completedAt: Long? = null,
     val studyDuration: Long = 0L,
-    val repeat: String? = null
+    val repeat: String? = null,
+    @ColumnInfo(defaultValue = "0") val alarm: Boolean = false
 )
 
 @Entity(
