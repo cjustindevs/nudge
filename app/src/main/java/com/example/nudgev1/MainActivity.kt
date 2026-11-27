@@ -50,6 +50,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -68,6 +69,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -75,10 +77,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.composed
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -216,8 +220,8 @@ val LightNudge = NudgeColors(
     lavenderInk = Color(0xFF4B3BB5),
     pink = Color(0xFFFFE1E1),
     pinkInk = Color(0xFFC62828),
-    nav = Color(0xFF2E1C15),
-    navContent = Color(0xFFBBA99F),
+    nav = Color(0xFF2B4CFF),
+    navContent = Color(0xCCFFFFFF),
     focusBg = Color(0xFF2A2257),
     isDark = false
 )
@@ -243,8 +247,8 @@ val DarkNudge = NudgeColors(
     lavenderInk = Color(0xFFC4B6FF),
     pink = Color(0xFF4A2326),
     pinkInk = Color(0xFFFF8A8A),
-    nav = Color(0xFF2C231E),
-    navContent = Color(0xFF9C8E86),
+    nav = Color(0xFF3550E6),
+    navContent = Color(0xCCFFFFFF),
     focusBg = Color(0xFF1C1640),
     isDark = true
 )
@@ -458,6 +462,112 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier = composed {
                 onTap = { onClick() }
             )
         }
+}
+
+fun Modifier.staggerIn(index: Int): Modifier = composed {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(index * 70L)
+        progress.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+    }
+    graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 36f
+    }
+}
+
+@Composable
+fun WeekStrip(tasks: List<TaskWithSubtasks>, today: LocalDate, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    val byDay = remember(tasks, today) {
+        tasks.filter { it.task.dueAt != null }.groupBy { it.task.dueAt!!.toZoned(zone).toLocalDate() }
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(NC.surface)
+            .clickable { onClick() }
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        (0 until 7).forEach { i ->
+            val day = monday.plusDays(i.toLong())
+            val dayTasks = byDay[day].orEmpty()
+            val pending = dayTasks.count { !it.task.isCompleted }
+            val allDone = dayTasks.isNotEmpty() && pending == 0
+            val isToday = day == today
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isToday) NC.blue else Color.Transparent)
+                    .padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    day.dayOfWeek.getDisplayName(JTextStyle.NARROW, Locale.US),
+                    color = if (isToday) NC.onBlue.copy(alpha = 0.8f) else NC.muted,
+                    fontSize = 11.sp
+                )
+                Text(
+                    day.dayOfMonth.toString(),
+                    color = if (isToday) NC.onBlue else if (day.isBefore(today)) NC.muted else NC.ink,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+                Spacer(Modifier.height(3.dp))
+                Box(Modifier.height(6.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        allDone -> Text("✓", color = if (isToday) NC.yellow else NC.mintInk, fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 9.sp)
+                        pending > 0 -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            repeat(minOf(pending, 3)) {
+                                Box(Modifier.size(5.dp).clip(CircleShape).background(if (isToday) NC.yellow else NC.blue))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val StudyTips = listOf(
+    "Break big tasks into small steps. Finishing one feels great and keeps you moving.",
+    "Try the 25-minute focus timer, then take a 5-minute break. Your brain will thank you.",
+    "Review your notes within 24 hours of class. It makes them much easier to remember.",
+    "Teach a topic to a friend (or the AI buddy). If you can explain it, you understand it.",
+    "Put your phone face down while focusing. Out of sight, out of mind.",
+    "Start with the hardest task while your energy is highest.",
+    "Sleep is study time too. Memories get stronger while you rest.",
+    "Quiz yourself instead of re-reading. Testing beats highlighting.",
+    "Drink water and stretch between sessions. Small breaks keep you sharp.",
+    "Plan tomorrow tonight. Waking up with a plan saves willpower.",
+    "Celebrate small wins. Every checked task counts!",
+    "Mix subjects in one study session to keep your mind fresh."
+)
+
+@Composable
+fun TipCard(today: LocalDate, modifier: Modifier = Modifier) {
+    val tip = StudyTips[(today.dayOfYear) % StudyTips.size]
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(NC.butter)
+            .padding(16.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text("💡", fontSize = 22.sp)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("Tip of the day", color = NC.butterInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(2.dp))
+            Text(tip, color = NC.ink, fontSize = 14.sp, lineHeight = 19.sp)
+        }
+    }
 }
 
 @Composable
@@ -887,6 +997,15 @@ fun NudgeApp(profile: Profile) {
         LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
     LaunchedEffect(profile.city) { weatherVm.fetchWeatherForCity(profile.city) }
+    LaunchedEffect(tasks, classes) { NudgeWidget.refresh(context) }
+
+    fun showMessage(message: String, action: String? = null, onAction: () -> Unit = {}) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(message, actionLabel = action, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) onAction()
+        }
+    }
 
     val navBackStack by nav.currentBackStackEntryAsState()
     val route = navBackStack?.destination?.route
@@ -1058,6 +1177,15 @@ fun NudgeApp(profile: Profile) {
             onSave = { task, subtasks ->
                 taskVm.saveTask(task, subtasks)
                 taskSheet = null
+                if (task.reminderMinutes != null && task.dueAt != null && !task.isCompleted) {
+                    val trigger = reminderTrigger(task.dueAt, task.reminderMinutes, System.currentTimeMillis())
+                    when {
+                        !profile.remindersEnabled -> showMessage("Reminders are off in Me → Settings")
+                        !NotificationHelper.canNotify(context) -> showMessage("Notifications are blocked", "Allow") { openNotificationSettings(context) }
+                        trigger == null -> showMessage("That due time has passed, so no reminder was set")
+                        else -> showMessage("🔔 Reminder set for ${formatReminderTime(trigger)}")
+                    }
+                }
             },
             onDelete = request.item?.let { item -> { taskSheet = null; onDelete(item) } }
         )
@@ -1076,6 +1204,25 @@ fun NudgeApp(profile: Profile) {
     }
 }
 
+fun openNotificationSettings(context: Context) {
+    val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+fun formatReminderTime(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val time = millis.toZoned(zone)
+    val today = LocalDate.now(zone)
+    val clock = formatTime(millis, zone)
+    return when (time.toLocalDate()) {
+        today -> "today at $clock"
+        today.plusDays(1) -> "tomorrow at $clock"
+        else -> "${formatShortDate(time.toLocalDate())} at $clock"
+    }
+}
+
 @Composable
 fun NudgeBottomBar(current: String?, onNavigate: (String) -> Unit, onAdd: () -> Unit) {
     Row(
@@ -1084,35 +1231,35 @@ fun NudgeBottomBar(current: String?, onNavigate: (String) -> Unit, onAdd: () -> 
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .fillMaxWidth()
             .height(66.dp)
-            .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.25f))
-            .clip(RoundedCornerShape(24.dp))
-            .background(NC.nav)
-            .then(if (NC.isDark) Modifier.border(1.dp, NC.line, RoundedCornerShape(24.dp)) else Modifier)
+            .shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = NC.nav, spotColor = NC.nav)
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.verticalGradient(listOf(NC.nav, NC.nav.copy(red = NC.nav.red * 0.82f, green = NC.nav.green * 0.82f))))
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BarItem(Icons.Rounded.Home, "Home", current == "home") { onNavigate("home") }
-        BarItem(Icons.Rounded.TaskAlt, "Tasks", current == "tasks") { onNavigate("tasks") }
+        BarItem(Icons.Outlined.Home, Icons.Rounded.Home, "Home", current == "home") { onNavigate("home") }
+        BarItem(Icons.Outlined.TaskAlt, Icons.Rounded.TaskAlt, "Tasks", current == "tasks") { onNavigate("tasks") }
         Box(
             modifier = Modifier
                 .size(50.dp)
                 .clip(RoundedCornerShape(17.dp))
-                .background(LightNudge.blue)
+                .background(NC.yellow)
                 .bounceClick(onAdd),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "New task", tint = Color.White, modifier = Modifier.size(28.dp))
+            Icon(Icons.Rounded.Add, contentDescription = "New task", tint = LightNudge.ink, modifier = Modifier.size(30.dp))
         }
-        BarItem(Icons.Rounded.CalendarMonth, "Calendar", current == "calendar") { onNavigate("calendar") }
-        BarItem(Icons.Rounded.AutoAwesome, "Study AI", current == "study") { onNavigate("study") }
+        BarItem(Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, "Calendar", current == "calendar") { onNavigate("calendar") }
+        BarItem(Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome, "Study AI", current == "study") { onNavigate("study") }
     }
 }
 
 @Composable
-private fun RowScope.BarItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.BarItem(icon: ImageVector, selectedIcon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
     val pillColor by animateColorAsState(if (selected) NC.yellow else Color.Transparent, label = "barPill")
     val iconColor by animateColorAsState(if (selected) LightNudge.ink else NC.navContent, label = "barIcon")
+    val pillWidth by animateFloatAsState(if (selected) 48f else 30f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "barPillWidth")
     Column(
         modifier = Modifier
             .weight(1f)
@@ -1123,12 +1270,12 @@ private fun RowScope.BarItem(icon: ImageVector, label: String, selected: Boolean
     ) {
         Box(
             Modifier
-                .size(width = 44.dp, height = 28.dp)
+                .size(width = pillWidth.dp, height = 28.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(pillColor),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(20.dp))
+            Icon(if (selected) selectedIcon else icon, contentDescription = label, tint = iconColor, modifier = Modifier.size(21.dp))
         }
         Spacer(Modifier.height(2.dp))
         Text(
@@ -1404,7 +1551,13 @@ fun HomeScreen(
             Column(Modifier.padding(top = 18.dp)) {
                 Text(formatLongDate(today), color = NC.muted, fontSize = 13.sp)
                 Spacer(Modifier.height(2.dp))
-                Text("Hey ${profile.name}! 👋", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 31.sp)
+                val greetEmoji = when (greetingFor(now.hour)) {
+                    "Good morning" -> "☀️"
+                    "Good afternoon" -> "🌤️"
+                    "Good evening" -> "🌙"
+                    else -> "🦉"
+                }
+                Text("${greetingFor(now.hour)}, ${profile.name}! $greetEmoji", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 31.sp)
                 Text(
                     buildAnnotatedString {
                         if (remainingToday > 0) {
@@ -1422,6 +1575,9 @@ fun HomeScreen(
                     lineHeight = 31.sp
                 )
             }
+        }
+        item {
+            WeekStrip(tasks = tasks, today = today, modifier = Modifier.padding(top = 16.dp).staggerIn(0), onClick = { onGoTab("calendar") })
         }
         if (focus.running) {
             item {
@@ -1450,7 +1606,7 @@ fun HomeScreen(
         }
         item {
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.staggerIn(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BentoTile(NC.blue, Modifier.weight(1f).height(236.dp), onClick = { onGoTab("tasks") }) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Today's progress", color = NC.onBlue.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
@@ -1515,6 +1671,7 @@ fun HomeScreen(
                 val swatch = classSwatch(cls.colorIndex)
                 Row(
                     Modifier
+                        .staggerIn(2)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
                         .background(NC.mint)
@@ -1549,6 +1706,7 @@ fun HomeScreen(
             } else {
                 Row(
                     Modifier
+                        .staggerIn(2)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
                         .background(NC.mint)
@@ -1570,6 +1728,7 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier
+                    .staggerIn(3)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(22.dp))
                     .background(NC.lavender)
@@ -1608,6 +1767,10 @@ fun HomeScreen(
                     modifier = Modifier.animateItem().padding(bottom = 8.dp)
                 )
             }
+        }
+        item {
+            Spacer(Modifier.height(10.dp))
+            TipCard(today, Modifier.staggerIn(6))
         }
     }
 
@@ -1695,6 +1858,8 @@ fun TasksScreen(
     var filter by rememberSaveable { mutableStateOf("All") }
     var sort by rememberSaveable { mutableStateOf("Due date") }
     var sortMenu by remember { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     val now = rememberNow()
 
     val total = tasks.size
@@ -1708,7 +1873,8 @@ fun TasksScreen(
         "Exams" -> listOf(TaskGroup.OVERDUE, TaskGroup.TODAY, TaskGroup.UPCOMING, TaskGroup.NO_DATE)
         else -> listOf(TaskGroup.OVERDUE, TaskGroup.TODAY, TaskGroup.UPCOMING, TaskGroup.NO_DATE, TaskGroup.DONE)
     }
-    val source = if (filter == "Exams") tasks.filter { it.task.category == "Exam" } else tasks
+    val source = (if (filter == "Exams") tasks.filter { it.task.category == "Exam" } else tasks)
+        .filter { matchesQuery(it.task, query) }
     val sections = visibleGroups.mapNotNull { group ->
         val items = source.filter { groupOf(it.task, now) == group }.let { list ->
             if (group == TaskGroup.DONE) list.sortedByDescending { it.task.completedAt ?: 0L } else list.sortedWith(comparator)
@@ -1722,6 +1888,16 @@ fun TasksScreen(
     ) {
         item {
             ScreenTitle("My Tasks") {
+                IconSquareButton(
+                    if (searching) Icons.Rounded.SearchOff else Icons.Rounded.Search,
+                    "Search tasks",
+                    bg = if (searching) NC.blue else NC.surface,
+                    tint = if (searching) NC.onBlue else NC.ink
+                ) {
+                    searching = !searching
+                    if (!searching) query = ""
+                }
+                Spacer(Modifier.width(8.dp))
                 Box {
                     IconSquareButton(Icons.AutoMirrored.Rounded.Sort, "Sort") { sortMenu = true }
                     DropdownMenu(
@@ -1740,6 +1916,18 @@ fun TasksScreen(
                         }
                     }
                 }
+            }
+        }
+        item {
+            AnimatedVisibility(searching, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                FieldBox(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = "Search title, subject or category…",
+                    leading = "🔎",
+                    imeAction = ImeAction.Search,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
             }
         }
         item {
@@ -1774,7 +1962,9 @@ fun TasksScreen(
         if (sections.isEmpty()) {
             item {
                 Spacer(Modifier.height(18.dp))
-                when (filter) {
+                if (query.isNotBlank()) {
+                    EmptyState("🔎", "No matches", "Nothing matches “${query.trim()}”. Try another word.")
+                } else when (filter) {
                     "Done" -> EmptyState("🌱", "Nothing finished yet", "Swipe a task to the right to mark it done.")
                     "Today" -> EmptyState("☀️", "Nothing due today", "Enjoy the breathing room, or plan ahead.", action = "Add a task", onAction = onAdd)
                     "Exams" -> EmptyState("📚", "No exams coming up", "Add an exam so Nudge can remind you to review.", action = "Add exam", onAction = onAdd)
@@ -1897,8 +2087,11 @@ fun TaskRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(NC.surface)
+            .drawBehind {
+                if (!task.isCompleted) drawRect(swatch.ink, size = Size(5.dp.toPx(), size.height))
+            }
             .clickable { onClick() }
-            .padding(start = 4.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
+            .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundCheck(task.isCompleted, onToggle = onToggle, color = if (task.isCompleted) NC.mintInk else NC.blue)
@@ -1917,7 +2110,8 @@ fun TaskRow(
                     Box(Modifier.size(7.dp).clip(CircleShape).background(priorityInk))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "${swatch.emoji} " + listOf(task.subject, task.category).filter { it.isNotBlank() }.joinToString(" · "),
+                        "${swatch.emoji} " + listOf(task.subject, task.category).filter { it.isNotBlank() }.joinToString(" · ") +
+                            if (Repeat.from(task.repeat) != Repeat.NONE) " · 🔁" else "",
                         color = NC.muted,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -2021,6 +2215,7 @@ fun TaskSheet(
     var date by remember { mutableStateOf(startDue?.toLocalDate() ?: presetDate) }
     var time by remember { mutableStateOf(startDue?.toLocalTime() ?: LocalTime.of(23, 59)) }
     var reminder by remember { mutableStateOf(if (start != null) start.reminderMinutes else 60) }
+    var repeat by remember { mutableStateOf(Repeat.from(start?.repeat)) }
     val steps = remember { mutableStateListOf<Subtask>().apply { addAll(initial?.subtasks?.sortedBy { it.position } ?: emptyList()) } }
     var newStep by remember { mutableStateOf("") }
     var titleError by remember { mutableStateOf(false) }
@@ -2054,7 +2249,8 @@ fun TaskSheet(
             reminderMinutes = if (dueAt == null) null else reminder,
             isCompleted = start?.isCompleted ?: false,
             completedAt = start?.completedAt,
-            studyDuration = start?.studyDuration ?: 0L
+            studyDuration = start?.studyDuration ?: 0L,
+            repeat = if (dueAt != null && repeat != Repeat.NONE) repeat.name else null
         )
         onSave(task, steps.toList())
     }
@@ -2118,9 +2314,10 @@ fun TaskSheet(
             }
 
             FieldLabel("Due")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 NudgeChip("Today", selected = date == today) { date = today }
                 NudgeChip("Tomorrow", selected = date == today.plusDays(1)) { date = today.plusDays(1) }
+                NudgeChip("Next week", selected = date == today.plusWeeks(1)) { date = today.plusWeeks(1) }
                 NudgeChip("No date", selected = date == null) { date = null }
             }
             Spacer(Modifier.height(8.dp))
@@ -2172,6 +2369,38 @@ fun TaskSheet(
                             trailingIcon = { if (option == reminder) Icon(Icons.Rounded.Check, null, tint = NC.blue) },
                             onClick = { reminder = option; reminderMenu = false }
                         )
+                    }
+                }
+            }
+
+            val previewDue = date?.atTime(time)?.atZone(zone)?.toInstant()?.toEpochMilli()
+            val previewTrigger = reminderTrigger(previewDue, reminder, System.currentTimeMillis())
+            if (previewDue != null && reminder != null) {
+                Text(
+                    when {
+                        previewTrigger == null -> "⚠️ This time has already passed"
+                        previewTrigger == previewDue && reminder != 0 -> "🔔 Too close for that. You'll be reminded ${formatReminderTime(previewTrigger)}"
+                        else -> "🔔 You'll be reminded ${formatReminderTime(previewTrigger)}"
+                    },
+                    color = if (previewTrigger == null) NC.pinkInk else NC.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 6.dp, start = 6.dp)
+                )
+            }
+
+            FieldLabel("Repeat")
+            if (date == null) {
+                Text("Pick a due date to make this task repeat", color = NC.muted, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+            } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Repeat.values().forEach { r ->
+                        val label = when (r) {
+                            Repeat.NONE -> "Once"
+                            Repeat.DAILY -> "🔁 Daily"
+                            Repeat.WEEKLY -> "🔁 Weekly"
+                            Repeat.MONTHLY -> "🔁 Monthly"
+                        }
+                        NudgeChip(label, selected = repeat == r) { repeat = r }
                     }
                 }
             }
@@ -2362,6 +2591,16 @@ fun CalendarScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
                     .background(NC.surface)
+                    .pointerInput(Unit) {
+                        var dragged = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragged = 0f },
+                            onDragEnd = {
+                                if (dragged > 90f) month = month.minusMonths(1)
+                                else if (dragged < -90f) month = month.plusMonths(1)
+                            }
+                        ) { _, delta -> dragged += delta }
+                    }
                     .padding(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2378,49 +2617,61 @@ fun CalendarScreen(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                monthCells(month).chunked(7).forEach { week ->
-                    Row(Modifier.fillMaxWidth()) {
-                        week.forEach { date ->
-                            Box(Modifier.weight(1f).height(44.dp).padding(2.dp), contentAlignment = Alignment.Center) {
-                                if (date != null) {
-                                    val isSelected = date == selected
-                                    val isToday = date == today
-                                    val bg = when {
-                                        isSelected -> NC.blue
-                                        isToday -> NC.blueSoft
-                                        else -> Color.Transparent
-                                    }
-                                    val fg = when {
-                                        isSelected -> NC.onBlue
-                                        isToday -> NC.blue
-                                        else -> NC.ink
-                                    }
-                                    val dots = tasksByDate[date].orEmpty().filter { !it.task.isCompleted }
-                                        .map { it.task.category }.distinct().take(3)
-                                    Box(
-                                        Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(bg)
-                                            .clickable { selected = date },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            date.dayOfMonth.toString(),
-                                            color = fg,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                        if (dots.isNotEmpty()) {
-                                            Row(
-                                                Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                AnimatedContent(
+                    targetState = month,
+                    transitionSpec = {
+                        val forward = targetState > initialState
+                        (slideInHorizontally(tween(280)) { if (forward) it else -it } + fadeIn()) togetherWith
+                            (slideOutHorizontally(tween(280)) { if (forward) -it else it } + fadeOut())
+                    },
+                    label = "monthGrid"
+                ) { shown ->
+                    Column {
+                        monthCells(shown).chunked(7).forEach { week ->
+                            Row(Modifier.fillMaxWidth()) {
+                                week.forEach { date ->
+                                    Box(Modifier.weight(1f).height(44.dp).padding(2.dp), contentAlignment = Alignment.Center) {
+                                        if (date != null) {
+                                            val isSelected = date == selected
+                                            val isToday = date == today
+                                            val bg = when {
+                                                isSelected -> NC.blue
+                                                isToday -> NC.blueSoft
+                                                else -> Color.Transparent
+                                            }
+                                            val fg = when {
+                                                isSelected -> NC.onBlue
+                                                isToday -> NC.blue
+                                                else -> NC.ink
+                                            }
+                                            val dots = tasksByDate[date].orEmpty().filter { !it.task.isCompleted }
+                                                .map { it.task.category }.distinct().take(3)
+                                            Box(
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(bg)
+                                                    .clickable { selected = date },
+                                                contentAlignment = Alignment.Center
                                             ) {
-                                                dots.forEach { cat ->
-                                                    Box(
-                                                        Modifier.size(5.dp).clip(CircleShape)
-                                                            .background(if (isSelected) NC.onBlue else categoryStyle(cat).ink)
-                                                    )
+                                                Text(
+                                                    date.dayOfMonth.toString(),
+                                                    color = fg,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = if (isSelected || isToday) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                                if (dots.isNotEmpty()) {
+                                                    Row(
+                                                        Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        dots.forEach { cat ->
+                                                            Box(
+                                                                Modifier.size(5.dp).clip(CircleShape)
+                                                                    .background(if (isSelected) NC.onBlue else categoryStyle(cat).ink)
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -2524,41 +2775,63 @@ private fun AgendaRow(
     onClick: () -> Unit,
     onToggle: (() -> Unit)? = null
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(NC.surface)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val lineColor = NC.line
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Text(
             time.replace(" ", "\n"),
             color = NC.muted,
             fontSize = 11.sp,
             lineHeight = 13.sp,
-            modifier = Modifier.width(44.dp)
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(42.dp).padding(top = 14.dp)
         )
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
-            Text(swatch.emoji, fontSize = 17.sp)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                color = if (done) NC.muted else NC.ink,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        Box(
+            Modifier
+                .width(22.dp)
+                .fillMaxHeight()
+                .drawBehind {
+                    drawLine(lineColor, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), strokeWidth = 2.dp.toPx())
+                },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Box(
+                Modifier
+                    .padding(top = 18.dp)
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(if (done) NC.muted else swatch.ink)
+                    .border(2.5.dp, NC.bg, CircleShape)
             )
-            Text(subtitle, color = NC.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onToggle != null) {
-            RoundCheck(done, onToggle = onToggle, size = 20.dp, color = if (done) NC.mintInk else NC.blue)
+        Row(
+            Modifier
+                .weight(1f)
+                .padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(NC.surface)
+                .clickable { onClick() }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
+                Text(swatch.emoji, fontSize = 17.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    color = if (done) NC.muted else NC.ink,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(subtitle, color = NC.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (onToggle != null) {
+                RoundCheck(done, onToggle = onToggle, size = 20.dp, color = if (done) NC.mintInk else NC.blue)
+            }
         }
     }
 }

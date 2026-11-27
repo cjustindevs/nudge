@@ -69,6 +69,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended:1.7.8")
     implementation("androidx.navigation:navigation-compose:2.8.9")
     implementation("androidx.core:core-splashscreen:1.0.1")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.glance:glance-material3:1.1.1")
 
     // ROOM DATABASE & VIEWMODEL DEPENDENCIES
     implementation("androidx.room:room-runtime:2.8.5")

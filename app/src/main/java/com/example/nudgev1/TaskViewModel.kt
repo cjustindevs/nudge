@@ -142,6 +142,50 @@ fun earnedBadges(stats: UserStats, tasks: List<Task>): Set<Badge> {
     return earned
 }
 
+enum class Repeat(val label: String) {
+    NONE("Doesn't repeat"),
+    DAILY("Every day"),
+    WEEKLY("Every week"),
+    MONTHLY("Every month");
+
+    companion object {
+        fun from(value: String?): Repeat = values().firstOrNull { it.name == value } ?: NONE
+    }
+}
+
+fun nextOccurrence(dueAt: Long, repeat: Repeat, now: Long, zone: ZoneId): Long? {
+    if (repeat == Repeat.NONE) return null
+    var next = Instant.ofEpochMilli(dueAt).atZone(zone)
+    do {
+        next = when (repeat) {
+            Repeat.DAILY -> next.plusDays(1)
+            Repeat.WEEKLY -> next.plusWeeks(1)
+            Repeat.MONTHLY -> next.plusMonths(1)
+            Repeat.NONE -> return null
+        }
+    } while (next.toInstant().toEpochMilli() <= now)
+    return next.toInstant().toEpochMilli()
+}
+
+fun matchesQuery(task: Task, query: String): Boolean {
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.isEmpty()) return true
+    val haystack = listOf(task.title, task.subject, task.category).joinToString(" ").lowercase()
+    return words.all { it in haystack }
+}
+
+fun greetingFor(hour: Int): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..17 -> "Good afternoon"
+    in 18..21 -> "Good evening"
+    else -> "Still up"
+}
+
+fun widgetTasks(tasks: List<Task>, now: ZonedDateTime, limit: Int): List<Task> =
+    tasks.filter { !it.isCompleted }
+        .sortedWith(compareBy(nullsLast()) { it.dueAt })
+        .take(limit)
+
 suspend fun recordFocus(db: AppDatabase, taskId: Int?, minutes: Long) {
     val dao = db.taskDao()
     if (taskId != null && taskId > 0) {
@@ -187,6 +231,7 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 if (firstTime) {
                     val stats = dao.getUserStatsOnce() ?: UserStats()
                     dao.insertOrUpdateStats(applyCompletion(stats, LocalDate.now().toEpochDay()))
+                    spawnNextOccurrence(task, now)
                 }
             } else {
                 val updated = task.copy(isCompleted = false)
@@ -194,6 +239,15 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
                 NotificationHelper.schedule(app, updated)
             }
         }
+    }
+
+    private suspend fun spawnNextOccurrence(task: Task, now: Long) {
+        val due = task.dueAt ?: return
+        val next = nextOccurrence(due, Repeat.from(task.repeat), now, ZoneId.systemDefault()) ?: return
+        val copy = task.copy(id = 0, dueAt = next, isCompleted = false, completedAt = null, studyDuration = 0L)
+        val id = dao.insertTask(copy).toInt()
+        dao.replaceSubtasks(id, dao.getSubtasks(task.id).map { it.copy(done = false) })
+        NotificationHelper.schedule(app, copy.copy(id = id))
     }
 
     fun setSubtaskDone(subtask: Subtask, done: Boolean) {

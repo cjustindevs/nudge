@@ -12,6 +12,9 @@ interface ClassDao {
     @Query("SELECT * FROM classes ORDER BY startMinutes ASC")
     fun getAllClasses(): Flow<List<ClassSchedule>>
 
+    @Query("SELECT * FROM classes")
+    suspend fun getAllClassesOnce(): List<ClassSchedule>
+
     @Insert
     suspend fun insertClass(classSchedule: ClassSchedule)
 

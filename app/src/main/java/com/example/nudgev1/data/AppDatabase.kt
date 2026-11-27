@@ -15,7 +15,7 @@ import java.time.ZoneId
 
 @Database(
     entities = [Task::class, Subtask::class, UserStats::class, ClassSchedule::class, ChatEntry::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,7 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "nudge_database"
                 )
-                    .addMigrations(MIGRATION_3_4)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigrationFrom(true, 1, 2)
                     .fallbackToDestructiveMigrationOnDowngrade(true)
                     .build()
@@ -89,6 +89,12 @@ abstract class AppDatabase : RoomDatabase() {
                     v.put("totalFocusMinutes", 0L)
                     db.insert("user_stats", SQLiteDatabase.CONFLICT_REPLACE, v)
                 }
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `tasks` ADD COLUMN `repeat` TEXT")
             }
         }
 

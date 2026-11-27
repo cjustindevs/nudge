@@ -18,9 +18,9 @@ import kotlinx.coroutines.launch
 import java.time.ZonedDateTime
 
 fun reminderTrigger(dueAt: Long?, reminderMinutes: Int?, now: Long): Long? {
-    if (dueAt == null || reminderMinutes == null) return null
+    if (dueAt == null || reminderMinutes == null || dueAt <= now) return null
     val trigger = dueAt - reminderMinutes * 60_000L
-    return if (trigger <= now) null else trigger
+    return if (trigger <= now) dueAt else trigger
 }
 
 object NotificationHelper {
@@ -32,6 +32,7 @@ object NotificationHelper {
     private const val EXTRA_TITLE = "task_title"
     private const val EXTRA_DUE = "task_due"
     private const val FOCUS_NOTIFICATION_ID = 7_000_001
+    private const val TEST_NOTIFICATION_ID = 7_000_002
 
     fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -78,6 +79,16 @@ object NotificationHelper {
             // Notification permission was not granted.
         }
     }
+
+    fun canNotify(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    fun sendTest(context: Context) = show(
+        context,
+        TEST_NOTIFICATION_ID,
+        CHANNEL_ID,
+        "🔔 Nudge reminders are on",
+        "This is how your task reminders will look. You're all set!"
+    )
 
     fun showFocusDone(context: Context, title: String, text: String) =
         show(context, FOCUS_NOTIFICATION_ID, FOCUS_CHANNEL_ID, title, text)

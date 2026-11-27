@@ -192,9 +192,16 @@ class LogicTest {
     }
 
     @Test
-    fun reminderTrigger_inPast_isNull() {
+    fun reminderTrigger_offsetPassed_fallsBackToDueTime() {
         val due = millis(2026, 11, 24, 10, 10)
+        assertEquals(due, reminderTrigger(due, 60, millis(2026, 11, 24, 10, 0)))
+    }
+
+    @Test
+    fun reminderTrigger_dueAlreadyPassed_isNull() {
+        val due = millis(2026, 11, 24, 9, 50)
         assertNull(reminderTrigger(due, 60, millis(2026, 11, 24, 10, 0)))
+        assertNull(reminderTrigger(due, 0, millis(2026, 11, 24, 10, 0)))
     }
 
     @Test
@@ -284,5 +291,78 @@ class LogicTest {
         val almost = UserStats(longestStreak = 6, totalTasksCompleted = 1, totalFocusMinutes = 599)
         val late = task(millis(2026, 11, 24, 9, 0), done = true, completedAt = millis(2026, 11, 24, 8, 0))
         assertEquals(setOf(Badge.FIRST_STEP), earnedBadges(almost, listOf(late)))
+    }
+
+    // --- repeating tasks ---
+
+    @Test
+    fun nextOccurrence_completedEarly_addsOnePeriod() {
+        val due = millis(2026, 11, 27, 9, 0)
+        val now = millis(2026, 11, 26, 9, 0)
+        assertEquals(millis(2026, 11, 28, 9, 0), nextOccurrence(due, Repeat.DAILY, now, utc))
+        assertEquals(millis(2026, 12, 4, 9, 0), nextOccurrence(due, Repeat.WEEKLY, now, utc))
+        assertEquals(millis(2026, 12, 27, 9, 0), nextOccurrence(due, Repeat.MONTHLY, now, utc))
+    }
+
+    @Test
+    fun nextOccurrence_completedLate_skipsToFuture() {
+        val due = millis(2026, 11, 6, 9, 0)
+        val now = millis(2026, 11, 24, 10, 0)
+        assertEquals(millis(2026, 11, 27, 9, 0), nextOccurrence(due, Repeat.WEEKLY, now, utc))
+        assertEquals(millis(2026, 11, 25, 9, 0), nextOccurrence(due, Repeat.DAILY, now, utc))
+    }
+
+    @Test
+    fun nextOccurrence_none_isNull() {
+        assertNull(nextOccurrence(millis(2026, 11, 6, 9, 0), Repeat.NONE, millis(2026, 11, 1, 9, 0), utc))
+    }
+
+    @Test
+    fun repeatFrom_unknownOrNull_isNone() {
+        assertEquals(Repeat.NONE, Repeat.from(null))
+        assertEquals(Repeat.NONE, Repeat.from("yearly"))
+        assertEquals(Repeat.WEEKLY, Repeat.from("WEEKLY"))
+    }
+
+    // --- search ---
+
+    @Test
+    fun matchesQuery_titleSubjectCategory_caseInsensitive() {
+        val t = Task(title = "Lab Report 3", subject = "Physics", category = "Assignment")
+        assertTrue(matchesQuery(t, ""))
+        assertTrue(matchesQuery(t, "  "))
+        assertTrue(matchesQuery(t, "lab"))
+        assertTrue(matchesQuery(t, "PHYS"))
+        assertTrue(matchesQuery(t, "assign"))
+        assertTrue(matchesQuery(t, "report physics"))
+        assertFalse(matchesQuery(t, "calculus"))
+    }
+
+    // --- greeting ---
+
+    @Test
+    fun greetingFor_hours() {
+        assertEquals("Good morning", greetingFor(5))
+        assertEquals("Good morning", greetingFor(11))
+        assertEquals("Good afternoon", greetingFor(12))
+        assertEquals("Good afternoon", greetingFor(17))
+        assertEquals("Good evening", greetingFor(18))
+        assertEquals("Good evening", greetingFor(21))
+        assertEquals("Still up", greetingFor(23))
+        assertEquals("Still up", greetingFor(2))
+    }
+
+    // --- widget ---
+
+    @Test
+    fun widgetTasks_pendingTodayAndOverdueFirst() {
+        val now = zdt(2026, 11, 24, 10, 0)
+        val overdue = task(millis(2026, 11, 23, 9, 0)).copy(id = 1, title = "overdue")
+        val today = task(millis(2026, 11, 24, 18, 0)).copy(id = 2, title = "today")
+        val later = task(millis(2026, 11, 30, 9, 0)).copy(id = 3, title = "later")
+        val done = task(millis(2026, 11, 24, 12, 0), done = true).copy(id = 4, title = "done")
+        val noDate = task(null).copy(id = 5, title = "nodate")
+        val result = widgetTasks(listOf(later, done, today, noDate, overdue), now, limit = 3)
+        assertEquals(listOf("overdue", "today", "later"), result.map { it.title })
     }
 }

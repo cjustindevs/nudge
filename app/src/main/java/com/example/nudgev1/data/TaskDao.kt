@@ -16,6 +16,9 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY id DESC")
     fun getTasksWithSubtasks(): Flow<List<TaskWithSubtasks>>
 
+    @Query("SELECT * FROM tasks")
+    suspend fun getAllTasksOnce(): List<Task>
+
     @Query("SELECT * FROM tasks WHERE id = :id")
     suspend fun getTask(id: Int): Task?
 

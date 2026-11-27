@@ -18,7 +18,8 @@ data class Task(
     val reminderMinutes: Int? = null,
     val isCompleted: Boolean = false,
     val completedAt: Long? = null,
-    val studyDuration: Long = 0L
+    val studyDuration: Long = 0L,
+    val repeat: String? = null
 )
 
 @Entity(
