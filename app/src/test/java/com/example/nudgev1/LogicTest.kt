@@ -397,4 +397,28 @@ class LogicTest {
     fun snoozeUntil_addsMinutes() {
         assertEquals(1_000L + 10 * 60_000L, snoozeUntil(1_000L, 10))
     }
+
+    // --- app tour bubble placement ---
+    @Test
+    fun tooltipTop_targetInTopHalf_goesBelowIt() {
+        assertEquals(330f, tooltipTop(200f, 300f, screenHeight = 2000f, cardHeight = 400f, gap = 30f, minTop = 80f, maxBottom = 1900f), 0.01f)
+    }
+
+    @Test
+    fun tooltipTop_targetInBottomHalf_goesAboveIt() {
+        assertEquals(1450f, tooltipTop(1880f, 1980f, screenHeight = 2000f, cardHeight = 400f, gap = 30f, minTop = 80f, maxBottom = 1900f), 0.01f)
+    }
+
+    @Test
+    fun tooltipTop_noTarget_isCentered() {
+        assertEquals(800f, tooltipTop(null, null, screenHeight = 2000f, cardHeight = 400f, gap = 30f, minTop = 80f, maxBottom = 1900f), 0.01f)
+    }
+
+    @Test
+    fun tooltipTop_staysOnScreen() {
+        // a tall target near the top would push the card off the bottom: clamp it
+        assertEquals(1500f, tooltipTop(100f, 1700f, screenHeight = 2000f, cardHeight = 400f, gap = 30f, minTop = 80f, maxBottom = 1900f), 0.01f)
+        // a target near the bottom with a huge card would push it above the status bar: clamp it
+        assertEquals(80f, tooltipTop(1500f, 1600f, screenHeight = 2000f, cardHeight = 1600f, gap = 30f, minTop = 80f, maxBottom = 1900f), 0.01f)
+    }
 }

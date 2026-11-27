@@ -285,3 +285,26 @@ class TaskViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 }
+
+/**
+ * Where the app tour's tip bubble goes: below a target in the top half of the screen,
+ * above one in the bottom half, centered when there is no target, and always kept on screen.
+ */
+fun tooltipTop(
+    targetTop: Float?,
+    targetBottom: Float?,
+    screenHeight: Float,
+    cardHeight: Float,
+    gap: Float,
+    minTop: Float,
+    maxBottom: Float
+): Float {
+    val y = if (targetTop == null || targetBottom == null) {
+        (screenHeight - cardHeight) / 2f
+    } else if ((targetTop + targetBottom) / 2f > screenHeight / 2f) {
+        targetTop - gap - cardHeight
+    } else {
+        targetBottom + gap
+    }
+    return y.coerceIn(minTop, maxOf(minTop, maxBottom - cardHeight))
+}

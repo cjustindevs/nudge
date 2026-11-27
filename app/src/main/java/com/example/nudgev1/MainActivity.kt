@@ -22,6 +22,23 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.animateRectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -177,6 +194,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 // ---------------------------------------------------------------------------
@@ -366,7 +384,15 @@ class Profile(context: Context) {
     var remindersEnabled by mutableStateOf(prefs.getBoolean(NotificationHelper.KEY_REMINDERS, true))
         private set
 
+    var tourDone by mutableStateOf(prefs.getBoolean("tour_done", false))
+        private set
+
     val isSetUp: Boolean get() = name.isNotBlank() && city.isNotBlank()
+
+    fun finishTour() {
+        tourDone = true
+        prefs.edit().putBoolean("tour_done", true).apply()
+    }
 
     fun save(newName: String, newCity: String) {
         name = newName.trim()
@@ -645,6 +671,277 @@ private fun AlarmSecondaryButton(icon: ImageVector, label: String, modifier: Mod
         Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// APP TOUR (first-run spotlight guide)
+// ---------------------------------------------------------------------------
+
+/** Where each highlightable part of the screen currently is, in window coordinates. */
+class TourState {
+    val targets = mutableStateMapOf<String, Rect>()
+}
+
+val LocalTour = staticCompositionLocalOf<TourState?> { null }
+
+/** Marks this element so the app tour can spotlight it. Does nothing outside a tour. */
+fun Modifier.tourTarget(key: String): Modifier = composed {
+    val tour = LocalTour.current
+    if (tour == null) {
+        Modifier
+    } else {
+        DisposableEffect(key) { onDispose { tour.targets.remove(key) } }
+        Modifier.onGloballyPositioned { tour.targets[key] = it.boundsInRoot() }
+    }
+}
+
+data class TourStep(
+    val target: String?,
+    val icon: ImageVector,
+    val title: String,
+    val body: String,
+    val round: Boolean = false
+)
+
+fun appTourSteps(name: String) = listOf(
+    TourStep(
+        null, Icons.Rounded.AutoAwesome,
+        "Welcome to Nudge${if (name.isBlank()) "" else ", $name"}!",
+        "Here is a quick tour of your new study planner. It only takes half a minute."
+    ),
+    TourStep(
+        "add", Icons.Rounded.AddTask, "Add a task",
+        "Tap + for homework, exams or projects. Give it a due date, a reminder, or an alarm that rings when it is due.",
+        round = true
+    ),
+    TourStep(
+        "progress", Icons.Rounded.DonutLarge, "Your day at a glance",
+        "This ring fills up as you finish today's tasks. Clear them all for a little celebration."
+    ),
+    TourStep(
+        "weather", Icons.Rounded.WbCloudy, "Weather for your city",
+        "See the temperature and get a heads up when rain is coming before your classes."
+    ),
+    TourStep(
+        "streak", Icons.Rounded.LocalFireDepartment, "Keep your streak going",
+        "Finish at least one task a day to grow your streak and unlock badges."
+    ),
+    TourStep(
+        "focus", Icons.Rounded.Timer, "Focus timer",
+        "Start a 25-minute session with short breaks in between. Link it to a task to track your study time."
+    ),
+    TourStep(
+        "tab_tasks", Icons.Rounded.CheckCircle, "All your tasks",
+        "Search, filter and sort everything. Swipe a task to complete or delete it.",
+        round = true
+    ),
+    TourStep(
+        "tab_calendar", Icons.Rounded.CalendarMonth, "Your schedule",
+        "Add your classes and see your deadlines on a calendar, day by day.",
+        round = true
+    ),
+    TourStep(
+        "tab_study", Icons.Rounded.SmartToy, "Meet Nudgy",
+        "Your AI study buddy. Ask it anything, get quizzed, or let it plan your week.",
+        round = true
+    ),
+    TourStep(
+        "tab_me", Icons.Rounded.Person, "Your space",
+        "Badges, dark mode, reminders and the home screen widget live here. You can replay this tour from here anytime.",
+        round = true
+    )
+)
+
+@Composable
+fun TourOverlay(
+    steps: List<TourStep>,
+    step: Int,
+    onNext: () -> Unit,
+    onBack: () -> Unit,
+    onSkip: () -> Unit
+) {
+    val tour = LocalTour.current
+    val density = LocalDensity.current
+    val current = steps[step]
+    val last = step == steps.lastIndex
+    BackHandler { if (step > 0) onBack() else onSkip() }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(step) { detectTapGestures { onNext() } }
+    ) {
+        val screenW = constraints.maxWidth.toFloat()
+        val screenH = constraints.maxHeight.toFloat()
+        val pad = with(density) { 8.dp.toPx() }
+        val raw = current.target?.let { tour?.targets?.get(it) }
+            ?.takeIf { it.width > 0f && it.top >= 0f && it.bottom <= screenH }
+        val hole = raw?.let {
+            if (current.round) {
+                val r = maxOf(it.width, it.height) / 2f + pad / 4f
+                Rect(it.center.x - r, it.center.y - r, it.center.x + r, it.center.y + r)
+            } else {
+                Rect(it.left - pad, it.top - pad, it.right + pad, it.bottom + pad)
+            }
+        } ?: Rect(Offset(screenW / 2f, screenH / 2f), Size.Zero)
+        val animHole by animateRectAsState(hole, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "tourHole")
+        val pulse = rememberInfiniteTransition(label = "tourPulse")
+        val glow by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1_400, easing = LinearOutSlowInEasing)), label = "tourGlow")
+        val ringColor = LightNudge.yellow
+        val corner = with(density) { 26.dp.toPx() }
+
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        ) {
+            drawRect(Color(0xFF120A06).copy(alpha = 0.72f))
+            if (raw != null) {
+                val radius = if (current.round) CornerRadius(animHole.width / 2f) else CornerRadius(corner)
+                drawRoundRect(Color.Black, animHole.topLeft, animHole.size, radius, blendMode = BlendMode.Clear)
+                val grow = 14.dp.toPx() * glow
+                val ring = Rect(animHole.left - grow, animHole.top - grow, animHole.right + grow, animHole.bottom + grow)
+                val ringRadius = if (current.round) CornerRadius(ring.width / 2f) else CornerRadius(corner + grow)
+                drawRoundRect(
+                    ringColor.copy(alpha = 0.9f * (1f - glow)),
+                    ring.topLeft,
+                    ring.size,
+                    ringRadius,
+                    style = Stroke(width = 3.dp.toPx())
+                )
+            }
+        }
+
+        val insets = WindowInsets.systemBars.asPaddingValues()
+        Layout(
+            content = {
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .rotate(45f)
+                        .background(NC.surface, RoundedCornerShape(4.dp))
+                )
+                TourCard(
+                    step = current,
+                    index = step,
+                    total = steps.size,
+                    last = last,
+                    onNext = onNext,
+                    onSkip = onSkip
+                )
+            }
+        ) { measurables, constraints ->
+            val margin = 18.dp.roundToPx()
+            val cardConstraints = constraints.copy(minWidth = 0, minHeight = 0, maxWidth = constraints.maxWidth - 2 * margin)
+            val arrow = measurables[0].measure(constraints.copy(minWidth = 0, minHeight = 0))
+            val card = measurables[1].measure(cardConstraints)
+            val gap = 18.dp.toPx()
+            val top = tooltipTop(
+                targetTop = raw?.let { hole.top },
+                targetBottom = raw?.let { hole.bottom },
+                screenHeight = screenH,
+                cardHeight = card.height.toFloat(),
+                gap = gap,
+                minTop = insets.calculateTopPadding().toPx() + 12.dp.toPx(),
+                maxBottom = screenH - insets.calculateBottomPadding().toPx() - 12.dp.toPx()
+            ).roundToInt()
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                if (raw != null) {
+                    val below = top > hole.center.y
+                    val ax = (hole.center.x - arrow.width / 2f)
+                        .coerceIn(margin + 24.dp.toPx(), constraints.maxWidth - margin - 24.dp.toPx() - arrow.width)
+                    val ay = if (below) top - arrow.height / 2 else top + card.height - arrow.height / 2
+                    arrow.place(ax.roundToInt(), ay)
+                }
+                card.place(margin, top)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TourCard(step: TourStep, index: Int, total: Int, last: Boolean, onNext: () -> Unit, onSkip: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .shadow(20.dp, RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(26.dp))
+            .background(NC.surface)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .padding(18.dp)
+    ) {
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) },
+            label = "tourText"
+        ) { s ->
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(s.icon, NC.blueSoft, NC.blue, size = 40.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        s.title,
+                        color = NC.ink,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.3).sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(s.body, color = NC.muted, fontSize = 14.sp, lineHeight = 20.sp)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (!last) {
+                Text(
+                    "Skip",
+                    color = NC.muted,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .clickable(onClick = onSkip)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                repeat(total) { i ->
+                    val active = i == index
+                    val w by animateDpAsState(if (active) 16.dp else 6.dp, label = "tourDot")
+                    Box(
+                        Modifier
+                            .height(6.dp)
+                            .width(w)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) NC.blue else NC.line)
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(NC.blue)
+                    .bounceClick(onNext)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    if (last) "Let's go" else "Next",
+                    color = NC.onBlue,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (!last) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = NC.onBlue, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
     }
 }
 
@@ -1281,10 +1578,16 @@ fun NudgeApp(profile: Profile) {
     var classSheet by remember { mutableStateOf<ClassSheetRequest?>(null) }
     var confettiKey by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
+    val tour = remember { TourState() }
+    val tourSteps = remember(profile.name) { appTourSteps(profile.name) }
+    var tourStep by remember { mutableIntStateOf(-1) }
+    var tourRequest by remember { mutableIntStateOf(if (profile.tourDone) 0 else 1) }
     val scope = rememberCoroutineScope()
 
+    // The tour waits until the notification permission prompt has been answered, so it never hides behind it.
+    var permissionAnswered by remember { mutableStateOf(Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionAnswered = true }
         LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
     LaunchedEffect(profile.city) { weatherVm.fetchWeatherForCity(profile.city) }
@@ -1331,133 +1634,167 @@ fun NudgeApp(profile: Profile) {
     val onEdit: (TaskWithSubtasks) -> Unit = { taskSheet = TaskSheetRequest(it) }
     val onFocus: (Task?) -> Unit = { task -> nav.navigate("focus/${task?.id ?: -1}") }
 
-    Box(Modifier.fillMaxSize().background(NC.bg)) {
-        NavHost(
-            navController = nav,
-            startDestination = "home",
-            enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 40 } },
-            exitTransition = { fadeOut(tween(160)) },
-            popEnterTransition = { fadeIn(tween(220)) },
-            popExitTransition = { fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 40 } }
-        ) {
-            composable("home") {
-                HomeScreen(
-                    profile = profile,
-                    tasks = tasks,
-                    classes = classes,
-                    stats = stats,
-                    weather = weather,
-                    focusVm = focusVm,
-                    onToggle = onToggle,
-                    onEdit = onEdit,
-                    onOpen = { if (it in TabRoutes) goTab(it) else nav.navigate(it) },
-                    onGoTab = { goTab(it) },
-                    onAddClass = { classSheet = ClassSheetRequest(null) },
-                    onEditClass = { classSheet = ClassSheetRequest(it) },
-                    onFocus = onFocus
-                )
+    LaunchedEffect(tourRequest, permissionAnswered) {
+        if (tourRequest > 0 && permissionAnswered) {
+            // let Home finish its entrance animation so every spotlight lands in the right place
+            delay(900)
+            tourStep = 0
+        }
+    }
+    fun endTour() {
+        tourStep = -1
+        profile.finishTour()
+    }
+
+    CompositionLocalProvider(LocalTour provides tour) {
+        Box(Modifier.fillMaxSize().background(NC.bg)) {
+            NavHost(
+                navController = nav,
+                startDestination = "home",
+                enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 40 } },
+                exitTransition = { fadeOut(tween(160)) },
+                popEnterTransition = { fadeIn(tween(220)) },
+                popExitTransition = { fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 40 } }
+            ) {
+                composable("home") {
+                    HomeScreen(
+                        profile = profile,
+                        tasks = tasks,
+                        classes = classes,
+                        stats = stats,
+                        weather = weather,
+                        focusVm = focusVm,
+                        onToggle = onToggle,
+                        onEdit = onEdit,
+                        onOpen = { if (it in TabRoutes) goTab(it) else nav.navigate(it) },
+                        onGoTab = { goTab(it) },
+                        onAddClass = { classSheet = ClassSheetRequest(null) },
+                        onEditClass = { classSheet = ClassSheetRequest(it) },
+                        onFocus = onFocus,
+                        tourActive = tourStep >= 0
+                    )
+                }
+                composable("tasks") {
+                    TasksScreen(
+                        tasks = tasks,
+                        onToggle = onToggle,
+                        onDelete = onDelete,
+                        onEdit = onEdit,
+                        onFocus = onFocus,
+                        onSubtask = { s, done -> taskVm.setSubtaskDone(s, done) },
+                        onAdd = { taskSheet = TaskSheetRequest(null) }
+                    )
+                }
+                composable("calendar") {
+                    CalendarScreen(
+                        tasks = tasks,
+                        classes = classes,
+                        onEditTask = onEdit,
+                        onToggle = onToggle,
+                        onAddTask = { date -> taskSheet = TaskSheetRequest(null, date) },
+                        onAddClass = { classSheet = ClassSheetRequest(null) },
+                        onEditClass = { classSheet = ClassSheetRequest(it) }
+                    )
+                }
+                composable("study") {
+                    StudyAIScreen(profile = profile, viewModel = aiVm, tasks = tasks)
+                }
+                composable("weather") {
+                    WeatherScreen(
+                        weather = weather,
+                        classes = classes,
+                        onBack = { nav.popBackStack() },
+                        onRefresh = { weatherVm.fetchWeatherForCity(profile.city, force = true) }
+                    )
+                }
+                composable("me") {
+                    MeScreen(
+                        profile = profile,
+                        stats = stats,
+                        tasks = tasks,
+                        onProfileSaved = { weatherVm.fetchWeatherForCity(profile.city, force = true) },
+                        onRemindersChanged = { enabled ->
+                            profile.updateReminders(enabled)
+                            if (enabled) {
+                                taskVm.rescheduleReminders()
+                            } else {
+                                tasks.forEach { NotificationHelper.cancel(context, it.task.id) }
+                            }
+                        },
+                        onReplayTour = {
+                            goTab("home")
+                            tourRequest++
+                        },
+                        onReset = {
+                            taskVm.resetAll()
+                            aiVm.clearChat()
+                            focusVm.reset()
+                            Toast.makeText(context, "All data cleared", Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+                composable(
+                    "focus/{taskId}",
+                    arguments = listOf(navArgument("taskId") { type = NavType.IntType })
+                ) { entry ->
+                    val taskId = entry.arguments?.getInt("taskId") ?: -1
+                    FocusScreen(
+                        viewModel = focusVm,
+                        routeTaskId = taskId,
+                        tasks = tasks.map { it.task },
+                        onClose = { nav.popBackStack() }
+                    )
+                }
             }
-            composable("tasks") {
-                TasksScreen(
-                    tasks = tasks,
-                    onToggle = onToggle,
-                    onDelete = onDelete,
-                    onEdit = onEdit,
-                    onFocus = onFocus,
-                    onSubtask = { s, done -> taskVm.setSubtaskDone(s, done) },
+
+            AnimatedVisibility(
+                visible = showBar,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                NudgeBottomBar(
+                    current = route,
+                    showAdd = route in setOf("home", "tasks", "calendar"),
+                    onNavigate = { goTab(it) },
                     onAdd = { taskSheet = TaskSheetRequest(null) }
                 )
             }
-            composable("calendar") {
-                CalendarScreen(
-                    tasks = tasks,
-                    classes = classes,
-                    onEditTask = onEdit,
-                    onToggle = onToggle,
-                    onAddTask = { date -> taskSheet = TaskSheetRequest(null, date) },
-                    onAddClass = { classSheet = ClassSheetRequest(null) },
-                    onEditClass = { classSheet = ClassSheetRequest(it) }
-                )
-            }
-            composable("study") {
-                StudyAIScreen(profile = profile, viewModel = aiVm, tasks = tasks)
-            }
-            composable("weather") {
-                WeatherScreen(
-                    weather = weather,
-                    classes = classes,
-                    onBack = { nav.popBackStack() },
-                    onRefresh = { weatherVm.fetchWeatherForCity(profile.city, force = true) }
-                )
-            }
-            composable("me") {
-                MeScreen(
-                    profile = profile,
-                    stats = stats,
-                    tasks = tasks,
-                    onProfileSaved = { weatherVm.fetchWeatherForCity(profile.city, force = true) },
-                    onRemindersChanged = { enabled ->
-                        profile.updateReminders(enabled)
-                        if (enabled) {
-                            taskVm.rescheduleReminders()
-                        } else {
-                            tasks.forEach { NotificationHelper.cancel(context, it.task.id) }
-                        }
-                    },
-                    onReset = {
-                        taskVm.resetAll()
-                        aiVm.clearChat()
-                        focusVm.reset()
-                        Toast.makeText(context, "All data cleared", Toast.LENGTH_SHORT).show()
-                    }
-                )
-            }
-            composable(
-                "focus/{taskId}",
-                arguments = listOf(navArgument("taskId") { type = NavType.IntType })
-            ) { entry ->
-                val taskId = entry.arguments?.getInt("taskId") ?: -1
-                FocusScreen(
-                    viewModel = focusVm,
-                    routeTaskId = taskId,
-                    tasks = tasks.map { it.task },
-                    onClose = { nav.popBackStack() }
-                )
-            }
-        }
 
-        AnimatedVisibility(
-            visible = showBar,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically { it } + fadeIn(),
-            exit = slideOutVertically { it } + fadeOut()
-        ) {
-            NudgeBottomBar(
-                current = route,
-                showAdd = route in setOf("home", "tasks", "calendar"),
-                onNavigate = { goTab(it) },
-                onAdd = { taskSheet = TaskSheetRequest(null) }
-            )
-        }
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = if (showBar) 84.dp else 12.dp)
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = NC.ink,
+                    contentColor = NC.bg,
+                    actionColor = NC.yellow
+                )
+            }
 
-        SnackbarHost(
-            hostState = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = if (showBar) 84.dp else 12.dp)
-        ) { data ->
-            Snackbar(
-                snackbarData = data,
-                shape = RoundedCornerShape(16.dp),
-                containerColor = NC.ink,
-                contentColor = NC.bg,
-                actionColor = NC.yellow
-            )
-        }
+            if (confettiKey > 0) {
+                key(confettiKey) { Confetti() }
+            }
 
-        if (confettiKey > 0) {
-            key(confettiKey) { Confetti() }
+            AnimatedVisibility(
+                visible = tourStep >= 0 && route == "home",
+                enter = fadeIn(tween(300)),
+                exit = fadeOut(tween(250))
+            ) {
+                val shown = tourStep.coerceIn(0, tourSteps.lastIndex)
+                TourOverlay(
+                    steps = tourSteps,
+                    step = shown,
+                    onNext = { if (shown == tourSteps.lastIndex) endTour() else tourStep = shown + 1 },
+                    onBack = { tourStep = (shown - 1).coerceAtLeast(0) },
+                    onSkip = { endTour() }
+                )
+            }
         }
     }
 
@@ -1578,6 +1915,7 @@ fun NudgeBottomBar(current: String?, showAdd: Boolean, onNavigate: (String) -> U
                     Box(
                         modifier = Modifier
                             .size(itemWidth, itemHeight)
+                            .tourTarget("tab_${tab.route}")
                             .clip(RoundedCornerShape(50))
                             .clickable { onNavigate(tab.route) },
                         contentAlignment = Alignment.Center
@@ -1597,6 +1935,7 @@ fun NudgeBottomBar(current: String?, showAdd: Boolean, onNavigate: (String) -> U
                 Box(
                     modifier = Modifier
                         .size(62.dp)
+                        .tourTarget("add")
                         .shadow(14.dp, CircleShape, ambientColor = NC.yellow, spotColor = NC.yellow)
                         .clip(CircleShape)
                         .background(NC.yellow)
@@ -1835,7 +2174,8 @@ fun HomeScreen(
     onGoTab: (String) -> Unit,
     onAddClass: () -> Unit,
     onEditClass: (ClassSchedule) -> Unit,
-    onFocus: (Task?) -> Unit
+    onFocus: (Task?) -> Unit,
+    tourActive: Boolean = false
 ) {
     val now = rememberNow()
     val today = now.toLocalDate()
@@ -1852,8 +2192,11 @@ fun HomeScreen(
     val alerts = pending.filter { it.task.dueAt != null && it.task.dueAt <= dayAhead }.sortedBy { it.task.dueAt }
     val focus by focusVm.state.collectAsStateWithLifecycle()
     var showBell by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(tourActive) { if (tourActive) listState.animateScrollToItem(0) }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = BarSpace)
     ) {
@@ -1931,7 +2274,7 @@ fun HomeScreen(
         item {
             Spacer(Modifier.height(16.dp))
             Row(Modifier.staggerIn(1), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                BentoTile(NC.blue, Modifier.weight(1f).height(236.dp), onClick = { onGoTab("tasks") }) {
+                BentoTile(NC.blue, Modifier.weight(1f).height(236.dp).tourTarget("progress"), onClick = { onGoTab("tasks") }) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Today's progress", color = NC.onBlue.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.weight(1f))
@@ -1956,7 +2299,7 @@ fun HomeScreen(
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BentoTile(NC.butter, Modifier.fillMaxWidth().height(112.dp), onClick = { onOpen("weather") }) {
+                    BentoTile(NC.butter, Modifier.fillMaxWidth().height(112.dp).tourTarget("weather"), onClick = { onOpen("weather") }) {
                         Icon(if (weather.hasData) weatherIcon(weather.icon) else Icons.Rounded.WbCloudy, contentDescription = null, tint = NC.butterInk, modifier = Modifier.align(Alignment.TopEnd).size(28.dp))
                         Column {
                             Text(weather.city.ifBlank { profile.city }, color = NC.butterInk, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 34.dp))
@@ -1976,7 +2319,7 @@ fun HomeScreen(
                             )
                         }
                     }
-                    BentoTile(NC.peach, Modifier.fillMaxWidth().height(112.dp), onClick = { onOpen("me") }) {
+                    BentoTile(NC.peach, Modifier.fillMaxWidth().height(112.dp).tourTarget("streak"), onClick = { onOpen("me") }) {
                         Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = NC.peachInk, modifier = Modifier.align(Alignment.TopEnd).size(28.dp))
                         Column {
                             Text("Streak", color = NC.peachInk, fontSize = 12.sp)
@@ -2058,6 +2401,7 @@ fun HomeScreen(
                 Modifier
                     .staggerIn(3)
                     .fillMaxWidth()
+                    .tourTarget("focus")
                     .clip(RoundedCornerShape(22.dp))
                     .background(NC.lavender)
                     .clickable { onFocus(null) }
@@ -4342,6 +4686,7 @@ fun MeScreen(
     tasks: List<TaskWithSubtasks>,
     onProfileSaved: () -> Unit,
     onRemindersChanged: (Boolean) -> Unit,
+    onReplayTour: () -> Unit,
     onReset: () -> Unit
 ) {
     val context = LocalContext.current
@@ -4537,6 +4882,8 @@ fun MeScreen(
                         Toast.makeText(context, "Long-press your home screen, tap Widgets, then find Nudge", Toast.LENGTH_LONG).show()
                     }
                 }
+                HorizontalDivider(color = NC.line)
+                SettingsLink(Icons.Rounded.Explore, "Replay app tour") { onReplayTour() }
                 HorizontalDivider(color = NC.line)
                 SettingsLink(Icons.Rounded.Edit, "Edit name & city") { editing = true }
                 HorizontalDivider(color = NC.line)
