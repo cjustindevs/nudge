@@ -40,21 +40,6 @@ fun rainDuringClass(
 
 data class DaySlot(val date: LocalDate, val min: Int, val max: Int, val icon: String, val pop: Int)
 
-fun weatherEmoji(icon: String): String {
-    val night = icon.endsWith("n")
-    return when (icon.take(2)) {
-        "01" -> if (night) "🌙" else "☀️"
-        "02" -> if (night) "☁️" else "⛅"
-        "03", "04" -> "☁️"
-        "09" -> "🌧️"
-        "10" -> if (night) "🌧️" else "🌦️"
-        "11" -> "⛈️"
-        "13" -> "❄️"
-        "50" -> "🌫️"
-        else -> "🌤️"
-    }
-}
-
 fun isRainy(conditionId: Int?, pop: Int): Boolean =
     (conditionId != null && conditionId in 200..599) || pop >= 50
 

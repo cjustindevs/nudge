@@ -120,6 +120,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -141,7 +143,6 @@ import com.example.nudgev1.weather.HourSlot
 import com.example.nudgev1.weather.WeatherUiState
 import com.example.nudgev1.weather.WeatherViewModel
 import com.example.nudgev1.weather.rainDuringClass
-import com.example.nudgev1.weather.weatherEmoji
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import kotlinx.coroutines.Job
@@ -408,14 +409,14 @@ class MainActivity : ComponentActivity() {
 val Categories = listOf("Assignment", "Exam", "Project", "Personal")
 val Priorities = listOf("High", "Medium", "Low")
 
-data class Swatch(val emoji: String, val bg: Color, val ink: Color)
+data class Swatch(val icon: ImageVector, val bg: Color, val ink: Color)
 
 @Composable
 fun categoryStyle(category: String): Swatch = when (category) {
-    "Exam" -> Swatch("📚", NC.pink, NC.pinkInk)
-    "Project" -> Swatch("🧩", NC.mint, NC.mintInk)
-    "Personal" -> Swatch("☕", NC.lavender, NC.lavenderInk)
-    else -> Swatch("📝", NC.butter, NC.butterInk)
+    "Exam" -> Swatch(Icons.Rounded.Quiz, NC.pink, NC.pinkInk)
+    "Project" -> Swatch(Icons.Rounded.Extension, NC.mint, NC.mintInk)
+    "Personal" -> Swatch(Icons.Rounded.Person, NC.lavender, NC.lavenderInk)
+    else -> Swatch(Icons.Rounded.Description, NC.butter, NC.butterInk)
 }
 
 @Composable
@@ -427,12 +428,12 @@ fun priorityStyle(priority: String): Pair<Color, Color> = when (priority) {
 
 @Composable
 fun classSwatch(index: Int): Swatch = when (index % 6) {
-    1 -> Swatch("🧪", NC.peach, NC.peachInk)
-    2 -> Swatch("🎨", NC.lavender, NC.lavenderInk)
-    3 -> Swatch("📐", NC.butter, NC.butterInk)
-    4 -> Swatch("💬", NC.pink, NC.pinkInk)
-    5 -> Swatch("💻", NC.blueSoft, NC.blue)
-    else -> Swatch("🏫", NC.mint, NC.mintInk)
+    1 -> Swatch(Icons.Rounded.Science, NC.peach, NC.peachInk)
+    2 -> Swatch(Icons.Rounded.Palette, NC.lavender, NC.lavenderInk)
+    3 -> Swatch(Icons.Rounded.Calculate, NC.butter, NC.butterInk)
+    4 -> Swatch(Icons.Rounded.Forum, NC.pink, NC.pinkInk)
+    5 -> Swatch(Icons.Rounded.Computer, NC.blueSoft, NC.blue)
+    else -> Swatch(Icons.Rounded.School, NC.mint, NC.mintInk)
 }
 
 @Composable
@@ -521,7 +522,7 @@ fun WeekStrip(tasks: List<TaskWithSubtasks>, today: LocalDate, modifier: Modifie
                 Spacer(Modifier.height(3.dp))
                 Box(Modifier.height(6.dp), contentAlignment = Alignment.Center) {
                     when {
-                        allDone -> Text("✓", color = if (isToday) NC.yellow else NC.mintInk, fontSize = 9.sp, fontWeight = FontWeight.Bold, lineHeight = 9.sp)
+                        allDone -> Icon(Icons.Rounded.Check, contentDescription = "All done", tint = if (isToday) NC.yellow else NC.mintInk, modifier = Modifier.size(10.dp))
                         pending > 0 -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             repeat(minOf(pending, 3)) {
                                 Box(Modifier.size(5.dp).clip(CircleShape).background(if (isToday) NC.yellow else NC.blue))
@@ -560,7 +561,7 @@ fun TipCard(today: LocalDate, modifier: Modifier = Modifier) {
             .padding(16.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Text("💡", fontSize = 22.sp)
+        IconBadge(Icons.Rounded.Lightbulb, NC.surface.copy(alpha = 0.6f), NC.butterInk, size = 36.dp, iconSize = 20.dp)
         Spacer(Modifier.width(12.dp))
         Column {
             Text("Tip of the day", color = NC.butterInk, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -603,21 +604,65 @@ fun Pill(text: String, bg: Color, fg: Color, modifier: Modifier = Modifier, bold
 }
 
 @Composable
-fun NudgeChip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun NudgeChip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) NC.ink else NC.surface, label = "chipBg")
     val fg by animateColorAsState(if (selected) NC.bg else NC.muted, label = "chipFg")
-    Text(
-        text,
+    Row(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        color = fg,
-        fontSize = 13.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-        maxLines = 1
-    )
+            .padding(start = if (icon != null) 10.dp else 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            text,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun IconBadge(icon: ImageVector, bg: Color, tint: Color, size: Dp = 40.dp, iconSize: Dp = 20.dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.34f))
+            .background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+    }
+}
+
+@Composable
+fun weatherIcon(code: String): ImageVector {
+    val night = code.endsWith("n")
+    return when (code.take(2)) {
+        "01" -> if (night) Icons.Rounded.NightsStay else Icons.Rounded.WbSunny
+        "02" -> if (night) Icons.Rounded.Cloud else Icons.Rounded.WbCloudy
+        "03", "04" -> Icons.Rounded.Cloud
+        "09", "10" -> Icons.Rounded.Umbrella
+        "11" -> Icons.Rounded.Thunderstorm
+        "13" -> Icons.Rounded.AcUnit
+        "50" -> Icons.Rounded.Dehaze
+        else -> Icons.Rounded.WbCloudy
+    }
+}
+
+fun badgeIcon(badge: Badge): ImageVector = when (badge) {
+    Badge.FIRST_STEP -> Icons.Rounded.Eco
+    Badge.STREAK_7 -> Icons.Rounded.LocalFireDepartment
+    Badge.FOCUS_10H -> Icons.Rounded.Timer
+    Badge.EARLY_BIRD -> Icons.Rounded.TrackChanges
+    Badge.FIFTY -> Icons.Rounded.Verified
 }
 
 @Composable
@@ -687,7 +732,7 @@ fun Avatar(name: String, size: Dp = 42.dp, bg: Color = NC.blue, fg: Color = NC.o
         contentAlignment = Alignment.Center
     ) {
         Text(
-            name.trim().firstOrNull()?.uppercase() ?: "🙂",
+            name.trim().firstOrNull()?.uppercase() ?: "N",
             color = fg,
             fontWeight = FontWeight.Bold,
             fontSize = (size.value * 0.44f).sp
@@ -716,7 +761,7 @@ fun NudgeMark(tint: Color, size: Dp, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun EmptyState(emoji: String, title: String, subtitle: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+fun EmptyState(icon: ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -725,8 +770,8 @@ fun EmptyState(emoji: String, title: String, subtitle: String, modifier: Modifie
             .padding(vertical = 26.dp, horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(emoji, fontSize = 38.sp)
-        Spacer(Modifier.height(8.dp))
+        IconBadge(icon, NC.blueSoft, NC.blue, size = 56.dp, iconSize = 28.dp)
+        Spacer(Modifier.height(12.dp))
         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = NC.ink, textAlign = TextAlign.Center)
         Spacer(Modifier.height(4.dp))
         Text(subtitle, fontSize = 13.sp, color = NC.muted, textAlign = TextAlign.Center)
@@ -843,7 +888,7 @@ fun FieldBox(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    leading: String? = null,
+    leading: ImageVector? = null,
     big: Boolean = false,
     singleLine: Boolean = true,
     isError: Boolean = false,
@@ -862,7 +907,7 @@ fun FieldBox(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (leading != null) {
-            Text(leading, fontSize = 16.sp)
+            Icon(leading, contentDescription = null, tint = NC.muted, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
         }
         BasicTextField(
@@ -892,7 +937,7 @@ fun FieldBox(
 }
 
 @Composable
-fun SelectBox(text: String, leading: String, modifier: Modifier = Modifier, muted: Boolean = false, onClick: () -> Unit) {
+fun SelectBox(text: String, leading: ImageVector, modifier: Modifier = Modifier, muted: Boolean = false, onClick: () -> Unit) {
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
@@ -901,7 +946,7 @@ fun SelectBox(text: String, leading: String, modifier: Modifier = Modifier, mute
             .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(leading, fontSize = 15.sp)
+        Icon(leading, contentDescription = null, tint = if (muted) NC.muted else NC.blue, modifier = Modifier.size(19.dp))
         Spacer(Modifier.width(8.dp))
         Text(text, color = if (muted) NC.muted else NC.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -1129,7 +1174,8 @@ fun NudgeApp(profile: Profile) {
                 val taskId = entry.arguments?.getInt("taskId") ?: -1
                 FocusScreen(
                     viewModel = focusVm,
-                    task = tasks.firstOrNull { it.task.id == taskId }?.task,
+                    routeTaskId = taskId,
+                    tasks = tasks.map { it.task },
                     onClose = { nav.popBackStack() }
                 )
             }
@@ -1183,7 +1229,7 @@ fun NudgeApp(profile: Profile) {
                         !profile.remindersEnabled -> showMessage("Reminders are off in Me → Settings")
                         !NotificationHelper.canNotify(context) -> showMessage("Notifications are blocked", "Allow") { openNotificationSettings(context) }
                         trigger == null -> showMessage("That due time has passed, so no reminder was set")
-                        else -> showMessage("🔔 Reminder set for ${formatReminderTime(trigger)}")
+                        else -> showMessage("Reminder set for ${formatReminderTime(trigger)}")
                     }
                 }
             },
@@ -1251,7 +1297,7 @@ fun NudgeBottomBar(current: String?, onNavigate: (String) -> Unit, onAdd: () -> 
             Icon(Icons.Rounded.Add, contentDescription = "New task", tint = LightNudge.ink, modifier = Modifier.size(30.dp))
         }
         BarItem(Icons.Outlined.CalendarMonth, Icons.Rounded.CalendarMonth, "Calendar", current == "calendar") { onNavigate("calendar") }
-        BarItem(Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome, "Study AI", current == "study") { onNavigate("study") }
+        BarItem(Icons.Outlined.AutoAwesome, Icons.Rounded.AutoAwesome, "Nudgy", current == "study") { onNavigate("study") }
     }
 }
 
@@ -1315,7 +1361,6 @@ fun OnboardingScreen(onDone: (String, String) -> Unit) {
             0 -> WelcomeStep(onStart = { step = 1 })
             1 -> QuestionStep(
                 step = 1,
-                emoji = "👋",
                 title = "What should we call you?",
                 subtitle = "Nudge will use it to cheer you on.",
                 value = name,
@@ -1328,7 +1373,6 @@ fun OnboardingScreen(onDone: (String, String) -> Unit) {
             )
             else -> QuestionStep(
                 step = 2,
-                emoji = "📍",
                 title = "Where do you study, ${name.trim().ifBlank { "friend" }}?",
                 subtitle = "Your city is used for the weather and rain alerts before class.",
                 value = city,
@@ -1375,10 +1419,10 @@ private fun WelcomeStep(onStart: () -> Unit) {
             )
             Spacer(Modifier.weight(1f))
             listOf(
-                "📚" to "Track tasks, exams and projects",
-                "🗓️" to "Know your next class at a glance",
-                "⏱️" to "Focus timer + AI study buddy"
-            ).forEach { (emoji, text) ->
+                Icons.Rounded.TaskAlt to "Track tasks, exams and projects",
+                Icons.Rounded.CalendarMonth to "Know your next class at a glance",
+                Icons.Rounded.AutoAwesome to "Focus timer + Nudgy, your AI study buddy"
+            ).forEach { (icon, text) ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1388,7 +1432,7 @@ private fun WelcomeStep(onStart: () -> Unit) {
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(emoji, fontSize = 18.sp)
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
                     Text(text, color = Color.White, fontSize = 15.sp)
                 }
@@ -1426,7 +1470,6 @@ private fun StepDots(current: Int, active: Color, inactive: Color) {
 @Composable
 private fun QuestionStep(
     step: Int,
-    emoji: String,
     title: String,
     subtitle: String,
     value: String,
@@ -1462,7 +1505,7 @@ private fun QuestionStep(
             NudgeMark(tint = Color.White, size = 36.dp)
         }
         Spacer(Modifier.height(24.dp))
-        Text("$emoji  $title", fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 34.sp)
+        Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 34.sp)
         Spacer(Modifier.height(8.dp))
         Text(subtitle, fontSize = 15.sp, color = NC.muted)
         Spacer(Modifier.height(24.dp))
@@ -1551,22 +1594,26 @@ fun HomeScreen(
             Column(Modifier.padding(top = 18.dp)) {
                 Text(formatLongDate(today), color = NC.muted, fontSize = 13.sp)
                 Spacer(Modifier.height(2.dp))
-                val greetEmoji = when (greetingFor(now.hour)) {
-                    "Good morning" -> "☀️"
-                    "Good afternoon" -> "🌤️"
-                    "Good evening" -> "🌙"
-                    else -> "🦉"
+                val greetIcon = when (greetingFor(now.hour)) {
+                    "Good morning" -> Icons.Rounded.WbSunny
+                    "Good afternoon" -> Icons.Rounded.LightMode
+                    "Good evening" -> Icons.Rounded.WbTwilight
+                    else -> Icons.Rounded.Bedtime
                 }
-                Text("${greetingFor(now.hour)}, ${profile.name}! $greetEmoji", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 31.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${greetingFor(now.hour)}, ${profile.name}!", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = NC.ink, lineHeight = 31.sp, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(8.dp))
+                    Icon(greetIcon, contentDescription = null, tint = Color(0xFFF5A623), modifier = Modifier.size(26.dp))
+                }
                 Text(
                     buildAnnotatedString {
                         if (remainingToday > 0) {
                             withStyle(SpanStyle(color = NC.blue)) { append("$remainingToday ${if (remainingToday == 1) "task" else "tasks"}") }
                             append(" left for today")
                         } else if (completedToday > 0) {
-                            append("All done for today 🎉")
+                            append("All done for today")
                         } else {
-                            append("Nothing due today ✨")
+                            append("Nothing due today")
                         }
                     },
                     fontSize = 26.sp,
@@ -1591,7 +1638,7 @@ fun HomeScreen(
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("⏱️", fontSize = 16.sp)
+                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = NC.lavenderInk, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "${focus.mode.label} · ${formatClock(focus.remainingSec)} left",
@@ -1620,10 +1667,10 @@ fun HomeScreen(
                         Spacer(Modifier.weight(1f))
                         Text(
                             when {
-                                totalToday == 0 -> "Free day ✨"
-                                progress >= 1f -> "All done! 🎉"
-                                progress >= 0.5f -> "Almost there! ✨"
-                                else -> "You've got this 💪"
+                                totalToday == 0 -> "Free day"
+                                progress >= 1f -> "All done!"
+                                progress >= 0.5f -> "Almost there!"
+                                else -> "You've got this"
                             },
                             color = NC.onBlue,
                             fontSize = 13.sp,
@@ -1633,7 +1680,7 @@ fun HomeScreen(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     BentoTile(NC.butter, Modifier.fillMaxWidth().height(112.dp), onClick = { onOpen("weather") }) {
-                        Text(if (weather.hasData) weatherEmoji(weather.icon) else "⛅", fontSize = 26.sp, modifier = Modifier.align(Alignment.TopEnd))
+                        Icon(if (weather.hasData) weatherIcon(weather.icon) else Icons.Rounded.WbCloudy, contentDescription = null, tint = NC.butterInk, modifier = Modifier.align(Alignment.TopEnd).size(28.dp))
                         Column {
                             Text(weather.city.ifBlank { profile.city }, color = NC.butterInk, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 34.dp))
                             Text(weather.temp?.let { "$it°" } ?: "--°", color = NC.ink, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
@@ -1642,7 +1689,7 @@ fun HomeScreen(
                                     weather.missingKey -> "Tap to set up"
                                     weather.isLoading && !weather.hasData -> "Loading…"
                                     weather.error != null && !weather.hasData -> "Can't load"
-                                    weather.nextRain != null -> "☂ Rain at ${formatTime(weather.nextRain!!.time, now.zone)}"
+                                    weather.nextRain != null -> "Rain at ${formatTime(weather.nextRain!!.time, now.zone)}"
                                     else -> weather.condition
                                 },
                                 color = NC.butterInk,
@@ -1653,7 +1700,7 @@ fun HomeScreen(
                         }
                     }
                     BentoTile(NC.peach, Modifier.fillMaxWidth().height(112.dp), onClick = { onOpen("me") }) {
-                        Text("🔥", fontSize = 26.sp, modifier = Modifier.align(Alignment.TopEnd))
+                        Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = NC.peachInk, modifier = Modifier.align(Alignment.TopEnd).size(28.dp))
                         Column {
                             Text("Streak", color = NC.peachInk, fontSize = 12.sp)
                             Text("$streak ${if (streak == 1) "day" else "days"}", color = NC.ink, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
@@ -1692,7 +1739,11 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("${swatch.emoji} ${cls.subjectName}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(swatch.icon, contentDescription = null, tint = NC.mintInk, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(cls.subjectName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                         Text(
                             listOf(cls.room, if (!now.toLocalDateTime().isBefore(start)) "in class now" else "next class").filter { it.isNotBlank() }.joinToString(" · "),
                             color = NC.mintInk,
@@ -1714,7 +1765,7 @@ fun HomeScreen(
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("🏫", fontSize = 24.sp)
+                    IconBadge(Icons.Rounded.School, NC.surface.copy(alpha = 0.7f), NC.mintInk)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("No classes yet", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
@@ -1736,7 +1787,7 @@ fun HomeScreen(
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("⏱️", fontSize = 24.sp)
+                IconBadge(Icons.Rounded.Timer, NC.surface.copy(alpha = 0.7f), NC.lavenderInk)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Start a focus session", fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
@@ -1751,7 +1802,7 @@ fun HomeScreen(
         if (dueSoon.isEmpty()) {
             item {
                 EmptyState(
-                    "🥳",
+                    Icons.Rounded.Celebration,
                     if (tasks.isEmpty()) "No tasks yet" else "Nothing pending",
                     if (tasks.isEmpty()) "Tap the + button to add your first task." else "You're all caught up. Enjoy the free time!"
                 )
@@ -1785,7 +1836,7 @@ fun HomeScreen(
                 Text("Overdue and due in the next 24 hours", fontSize = 13.sp, color = NC.muted)
                 Spacer(Modifier.height(14.dp))
                 if (alerts.isEmpty()) {
-                    EmptyState("🔕", "All quiet", "Nothing is due in the next 24 hours.")
+                    EmptyState(Icons.Rounded.NotificationsOff, "All quiet", "Nothing is due in the next 24 hours.")
                 } else {
                     alerts.forEach { item ->
                         val swatch = categoryStyle(item.task.category)
@@ -1800,13 +1851,11 @@ fun HomeScreen(
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
-                                Text(swatch.emoji, fontSize = 17.sp)
-                            }
+                            IconBadge(swatch.icon, swatch.bg, swatch.ink, size = 38.dp)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(item.task.title, fontWeight = FontWeight.SemiBold, color = NC.ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("🔔 ${reminderLabel(item.task.reminderMinutes)}", color = NC.muted, fontSize = 12.sp)
+                                Text(reminderLabel(item.task.reminderMinutes), color = NC.muted, fontSize = 12.sp)
                             }
                             Pill(
                                 relativeDue(item.task.dueAt!!, now),
@@ -1924,7 +1973,7 @@ fun TasksScreen(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = "Search title, subject or category…",
-                    leading = "🔎",
+                    leading = Icons.Rounded.Search,
                     imeAction = ImeAction.Search,
                     modifier = Modifier.padding(top = 10.dp)
                 )
@@ -1963,12 +2012,12 @@ fun TasksScreen(
             item {
                 Spacer(Modifier.height(18.dp))
                 if (query.isNotBlank()) {
-                    EmptyState("🔎", "No matches", "Nothing matches “${query.trim()}”. Try another word.")
+                    EmptyState(Icons.Rounded.SearchOff, "No matches", "Nothing matches “${query.trim()}”. Try another word.")
                 } else when (filter) {
-                    "Done" -> EmptyState("🌱", "Nothing finished yet", "Swipe a task to the right to mark it done.")
-                    "Today" -> EmptyState("☀️", "Nothing due today", "Enjoy the breathing room, or plan ahead.", action = "Add a task", onAction = onAdd)
-                    "Exams" -> EmptyState("📚", "No exams coming up", "Add an exam so Nudge can remind you to review.", action = "Add exam", onAction = onAdd)
-                    else -> EmptyState("📝", "No tasks here", "Tap + to add assignments, exams and projects.", action = "Add a task", onAction = onAdd)
+                    "Done" -> EmptyState(Icons.Rounded.Eco, "Nothing finished yet", "Swipe a task to the right to mark it done.")
+                    "Today" -> EmptyState(Icons.Rounded.WbSunny, "Nothing due today", "Enjoy the breathing room, or plan ahead.", action = "Add a task", onAction = onAdd)
+                    "Exams" -> EmptyState(Icons.Rounded.Quiz, "No exams coming up", "Add an exam so Nudge can remind you to review.", action = "Add exam", onAction = onAdd)
+                    else -> EmptyState(Icons.Rounded.Description, "No tasks here", "Tap + to add assignments, exams and projects.", action = "Add a task", onAction = onAdd)
                 }
             }
         }
@@ -2109,27 +2158,38 @@ fun TaskRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).clip(CircleShape).background(priorityInk))
                     Spacer(Modifier.width(6.dp))
+                    Icon(swatch.icon, contentDescription = null, tint = NC.muted, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        "${swatch.emoji} " + listOf(task.subject, task.category).filter { it.isNotBlank() }.joinToString(" · ") +
-                            if (Repeat.from(task.repeat) != Repeat.NONE) " · 🔁" else "",
+                        listOf(task.subject, task.category).filter { it.isNotBlank() }.joinToString(" · "),
                         color = NC.muted,
                         fontSize = 12.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (Repeat.from(task.repeat) != Repeat.NONE) {
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Rounded.Repeat, contentDescription = "Repeats", tint = NC.blue, modifier = Modifier.size(14.dp))
+                    }
                 }
                 if (steps.isNotEmpty()) {
-                    Text(
-                        "${if (expanded) "▾" else "▸"} $stepsDone of ${steps.size} steps",
-                        color = NC.blue,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
+                    Row(
+                        Modifier
                             .padding(top = 4.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { expanded = !expanded }
-                            .padding(vertical = 2.dp, horizontal = 2.dp)
-                    )
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (expanded) Icons.Rounded.ExpandMore else Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = NC.blue,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text("$stepsDone of ${steps.size} steps", color = NC.blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -2143,7 +2203,7 @@ fun TaskRow(
                     }
                     Pill(relativeDue(due, now), bg, fg)
                 } else if (task.isCompleted && task.studyDuration > 0) {
-                    Pill("⏱ ${task.studyDuration}m", NC.lavender, NC.lavenderInk)
+                    Pill("${task.studyDuration} min focused", NC.lavender, NC.lavenderInk)
                 }
                 if (!task.isCompleted) {
                     Box(
@@ -2285,12 +2345,12 @@ fun TaskSheet(
             )
             if (titleError) Text("Give your task a name", color = NC.pinkInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 6.dp))
             Spacer(Modifier.height(8.dp))
-            FieldBox(value = subject, onValueChange = { subject = it }, placeholder = "Subject (e.g. Physics)", leading = "📘")
+            FieldBox(value = subject, onValueChange = { subject = it }, placeholder = "Subject (e.g. Physics)", leading = Icons.Rounded.MenuBook)
 
             FieldLabel("Category")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Categories.forEach { c ->
-                    NudgeChip("${categoryStyle(c).emoji} $c", selected = category == c) { category = c }
+                    NudgeChip(c, selected = category == c, icon = categoryStyle(c).icon) { category = c }
                 }
             }
 
@@ -2324,13 +2384,13 @@ fun TaskSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SelectBox(
                     text = date?.let { formatShortDate(it) } ?: "Pick a date",
-                    leading = "📅",
+                    leading = Icons.Rounded.Event,
                     muted = date == null,
                     modifier = Modifier.weight(1f)
                 ) { showDate = true }
                 SelectBox(
                     text = formatMinutesOfDay(time.hour * 60 + time.minute),
-                    leading = "🕐",
+                    leading = Icons.Rounded.Schedule,
                     muted = date == null,
                     modifier = Modifier.weight(1f)
                 ) { showTime = true }
@@ -2346,7 +2406,7 @@ fun TaskSheet(
                         .padding(horizontal = 14.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("🔔", fontSize = 15.sp)
+                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = NC.blue, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Remind me", color = NC.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Text(
@@ -2378,9 +2438,9 @@ fun TaskSheet(
             if (previewDue != null && reminder != null) {
                 Text(
                     when {
-                        previewTrigger == null -> "⚠️ This time has already passed"
-                        previewTrigger == previewDue && reminder != 0 -> "🔔 Too close for that. You'll be reminded ${formatReminderTime(previewTrigger)}"
-                        else -> "🔔 You'll be reminded ${formatReminderTime(previewTrigger)}"
+                        previewTrigger == null -> "This time has already passed"
+                        previewTrigger == previewDue && reminder != 0 -> "Too close for that. You'll be reminded ${formatReminderTime(previewTrigger)}"
+                        else -> "You'll be reminded ${formatReminderTime(previewTrigger)}"
                     },
                     color = if (previewTrigger == null) NC.pinkInk else NC.muted,
                     fontSize = 12.sp,
@@ -2396,11 +2456,11 @@ fun TaskSheet(
                     Repeat.values().forEach { r ->
                         val label = when (r) {
                             Repeat.NONE -> "Once"
-                            Repeat.DAILY -> "🔁 Daily"
-                            Repeat.WEEKLY -> "🔁 Weekly"
-                            Repeat.MONTHLY -> "🔁 Monthly"
+                            Repeat.DAILY -> "Daily"
+                            Repeat.WEEKLY -> "Weekly"
+                            Repeat.MONTHLY -> "Monthly"
                         }
-                        NudgeChip(label, selected = repeat == r) { repeat = r }
+                        NudgeChip(label, selected = repeat == r, icon = if (r == Repeat.NONE) null else Icons.Rounded.Repeat) { repeat = r }
                     }
                 }
             }
@@ -2435,7 +2495,7 @@ fun TaskSheet(
                     value = newStep,
                     onValueChange = { newStep = it },
                     placeholder = "Add a step…",
-                    leading = "➕",
+                    leading = Icons.Rounded.AddTask,
                     imeAction = ImeAction.Done,
                     onDone = { addStep() },
                     modifier = Modifier.weight(1f)
@@ -2701,7 +2761,7 @@ fun CalendarScreen(
             )
         }
         if (dayClasses.isEmpty() && dayTasks.isEmpty()) {
-            item { EmptyState("🌤️", "Free day", "No classes or deadlines on this day.") }
+            item { EmptyState(Icons.Rounded.EventAvailable, "Free day", "No classes or deadlines on this day.") }
         } else {
             val entries = dayClasses.map { it.startMinutes to it as Any } +
                 dayTasks.map { t -> t.task.dueAt!!.toZoned(zone).let { it.hour * 60 + it.minute } to t as Any }
@@ -2718,7 +2778,7 @@ fun CalendarScreen(
                         time = formatMinutesOfDay(minutes),
                         swatch = categoryStyle(entry.task.category),
                         title = entry.task.title,
-                        subtitle = "${entry.task.category} due" + if (entry.task.isCompleted) " · done ✓" else "",
+                        subtitle = "${entry.task.category} due" + if (entry.task.isCompleted) " · done" else "",
                         done = entry.task.isCompleted,
                         onClick = { onEditTask(entry) },
                         onToggle = { onToggle(entry.task) }
@@ -2731,7 +2791,7 @@ fun CalendarScreen(
         }
         if (classes.isEmpty()) {
             item {
-                EmptyState("🏫", "No classes yet", "Add your weekly schedule so Nudge can show your next class.", action = "Add class", onAction = onAddClass)
+                EmptyState(Icons.Rounded.School, "No classes yet", "Add your weekly schedule so Nudge can show your next class.", action = "Add class", onAction = onAddClass)
             }
         } else {
             items(classes, key = { "class-${it.id}" }) { c ->
@@ -2746,9 +2806,7 @@ fun CalendarScreen(
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
-                        Text(swatch.emoji, fontSize = 18.sp)
-                    }
+                    IconBadge(swatch.icon, swatch.bg, swatch.ink)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.subjectName, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
@@ -2813,9 +2871,7 @@ private fun AgendaRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(swatch.bg), contentAlignment = Alignment.Center) {
-                Text(swatch.emoji, fontSize = 17.sp)
-            }
+            IconBadge(swatch.icon, swatch.bg, swatch.ink, size = 38.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -2891,13 +2947,13 @@ fun ClassSheet(
             )
             if (nameError) Text("Give your class a name", color = NC.pinkInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 6.dp))
             Spacer(Modifier.height(8.dp))
-            FieldBox(value = room, onValueChange = { room = it }, placeholder = "Room (e.g. Rm 402)", leading = "📍", imeAction = ImeAction.Done)
+            FieldBox(value = room, onValueChange = { room = it }, placeholder = "Room (e.g. Rm 402)", leading = Icons.Rounded.Place, imeAction = ImeAction.Done)
 
             FieldLabel("Time")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SelectBox(formatMinutesOfDay(start), "🕗", Modifier.weight(1f)) { picking = "start" }
+                SelectBox(formatMinutesOfDay(start), Icons.Rounded.Schedule, Modifier.weight(1f)) { picking = "start" }
                 Text("to", color = NC.muted)
-                SelectBox(formatMinutesOfDay(end), "🕥", Modifier.weight(1f)) { picking = "end" }
+                SelectBox(formatMinutesOfDay(end), Icons.Rounded.Schedule, Modifier.weight(1f)) { picking = "end" }
             }
             if (timeError) Text("End time must be after the start time", color = NC.pinkInk, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp, start = 6.dp))
 
@@ -2936,7 +2992,7 @@ fun ClassSheet(
                             .border(2.5.dp, if (color == i) sw.ink else Color.Transparent, RoundedCornerShape(14.dp))
                             .clickable { color = i },
                         contentAlignment = Alignment.Center
-                    ) { Text(sw.emoji, fontSize = 18.sp) }
+                    ) { Icon(sw.icon, contentDescription = null, tint = sw.ink, modifier = Modifier.size(20.dp)) }
                 }
             }
 
@@ -3103,10 +3159,10 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch { recordFocus(db, s.taskId, minutes.toLong()) }
             val today = addTodayMinutes(minutes)
             _state.value = s.copy(sessionsDone = s.sessionsDone + 1, todayMinutes = today, remainingSec = 0, running = false)
-            NotificationHelper.showFocusDone(app, "Focus session done! 🎉", "Nice work. Take a short break, you earned it.")
+            NotificationHelper.showFocusDone(app, "Focus session complete", "Nice work. Take a short break, you earned it.")
         } else {
             _state.value = s.copy(remainingSec = 0, running = false)
-            NotificationHelper.showFocusDone(app, "Break's over 💪", "Ready for another focus session?")
+            NotificationHelper.showFocusDone(app, "Break's over", "Ready for another focus session?")
         }
         vibrate(app)
         advance()
@@ -3143,12 +3199,40 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
 }
 
 @Composable
-fun FocusScreen(viewModel: FocusViewModel, task: Task?, onClose: () -> Unit) {
+private fun AmbientBlobs(accent: Color, active: Boolean) {
+    val drift = rememberInfiniteTransition(label = "ambient")
+    val t by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(18_000, easing = LinearEasing)), label = "drift")
+    val strength by animateFloatAsState(if (active) 1f else 0.55f, tween(800), label = "ambientStrength")
+    Canvas(Modifier.fillMaxSize()) {
+        val angle = t * 2f * Math.PI.toFloat()
+        val blobs = listOf(
+            Triple(0.2f + 0.12f * cos(angle), 0.18f + 0.06f * sin(angle), 0.55f),
+            Triple(0.85f + 0.08f * sin(angle * 2), 0.5f + 0.1f * cos(angle), 0.45f),
+            Triple(0.35f + 0.1f * sin(angle), 0.88f + 0.05f * cos(angle * 2), 0.6f)
+        )
+        blobs.forEachIndexed { i, (x, y, r) ->
+            val center = Offset(x * size.width, y * size.height)
+            val radius = r * size.width
+            val color = if (i == 1) Color(0xFF5C78FF) else accent
+            drawCircle(
+                Brush.radialGradient(listOf(color.copy(alpha = 0.22f * strength), Color.Transparent), center = center, radius = radius),
+                radius = radius,
+                center = center
+            )
+        }
+    }
+}
+
+@Composable
+fun FocusScreen(viewModel: FocusViewModel, routeTaskId: Int, tasks: List<Task>, onClose: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmExit by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     val view = LocalView.current
+    val task = tasks.firstOrNull { it.id == state.taskId }
+    val pickable = tasks.filter { !it.isCompleted }.sortedWith(compareBy(nullsLast()) { it.dueAt }).take(8)
 
-    LaunchedEffect(task?.id) { viewModel.attachTask(task?.id) }
+    LaunchedEffect(routeTaskId) { if (routeTaskId > 0) viewModel.attachTask(routeTaskId) }
     DisposableEffect(state.running) {
         view.keepScreenOn = state.running
         onDispose { view.keepScreenOn = false }
@@ -3167,123 +3251,160 @@ fun FocusScreen(viewModel: FocusViewModel, task: Task?, onClose: () -> Unit) {
     val ringProgress by animateFloatAsState(progress, tween(400, easing = LinearEasing), label = "focusRing")
     val pulse = rememberInfiniteTransition(label = "pulse")
     val glow by pulse.animateFloat(0.10f, 0.22f, infiniteRepeatable(tween(1600), RepeatMode.Reverse), label = "glow")
+    val onBreak = state.mode != FocusMode.FOCUS
+    var inhale by remember { mutableStateOf(true) }
+    LaunchedEffect(state.running, onBreak) {
+        while (state.running && onBreak) {
+            inhale = !inhale
+            delay(4000)
+        }
+    }
+    val breathScale by animateFloatAsState(
+        if (state.running && onBreak) (if (inhale) 1.05f else 0.95f) else 1f,
+        tween(3800, easing = FastOutSlowInEasing),
+        label = "breath"
+    )
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(bg)
-            .systemBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconSquareButton(Icons.Rounded.Close, "Close", bg = Color.White.copy(alpha = 0.1f), tint = Color.White) {
-                if (state.started) confirmExit = true else onClose()
-            }
-            Text("Focus mode", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            Spacer(Modifier.size(42.dp))
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = 0.1f))
-                .padding(4.dp)
-        ) {
-            FocusMode.values().forEach { mode ->
-                val selected = state.mode == mode
-                Text(
-                    "${mode.label} ${mode.minutes}",
-                    color = if (selected) bg else Color.White.copy(alpha = if (state.running) 0.4f else 0.85f),
-                    fontSize = 13.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) Color.White else Color.Transparent)
-                        .clickable(enabled = !state.running) { viewModel.selectMode(mode) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 14.dp.toPx()
-                drawCircle(accentAnimated.copy(alpha = if (state.running) glow else 0.08f), radius = size.minDimension / 2)
-                val inset = stroke / 2 + 10.dp.toPx()
-                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-                drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                drawArc(accentAnimated, -90f, 360f * ringProgress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(formatClock(state.remainingSec), color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                Text(
-                    when {
-                        state.running && state.mode == FocusMode.FOCUS -> "stay with it 💪"
-                        state.running -> "breathe & stretch 🌿"
-                        state.started -> "paused"
-                        state.mode == FocusMode.FOCUS -> "ready when you are"
-                        else -> "time for a break ☕"
-                    },
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 14.sp
-                )
-            }
-        }
-        Spacer(Modifier.height(22.dp))
+    Box(Modifier.fillMaxSize().background(bg)) {
+        AmbientBlobs(accentAnimated, active = state.running)
         Column(
             Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = 0.1f))
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(horizontal = 22.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(task?.title ?: "Free focus", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(task?.subject?.ifBlank { task.category } ?: "No task linked", color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(16.dp))
-        val filled = if (state.sessionsDone > 0 && state.sessionsDone % 4 == 0) 4 else state.sessionsDone % 4
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(4) { i ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconSquareButton(Icons.Rounded.Close, "Close", bg = Color.White.copy(alpha = 0.1f), tint = Color.White) {
+                    if (state.started) confirmExit = true else onClose()
+                }
+                Text("Focus mode", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Spacer(Modifier.size(42.dp))
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.1f))
+                    .padding(4.dp)
+            ) {
+                FocusMode.values().forEach { mode ->
+                    val selected = state.mode == mode
+                    Text(
+                        "${mode.label} ${mode.minutes}",
+                        color = if (selected) bg else Color.White.copy(alpha = if (state.running) 0.4f else 0.85f),
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) Color.White else Color.Transparent)
+                            .clickable(enabled = !state.running) { viewModel.selectMode(mode) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(260.dp).scale(breathScale), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 14.dp.toPx()
+                    drawCircle(accentAnimated.copy(alpha = if (state.running) glow else 0.08f), radius = size.minDimension / 2)
+                    val inset = stroke / 2 + 10.dp.toPx()
+                    val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                    drawArc(Color.White.copy(alpha = 0.12f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                    drawArc(accentAnimated, -90f, 360f * ringProgress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(formatClock(state.remainingSec), color = Color.White, fontSize = 54.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                    Text(
+                        when {
+                            state.running && state.mode == FocusMode.FOCUS -> "stay with it"
+                            state.running -> if (inhale) "breathe in…" else "breathe out…"
+                            state.started -> "paused"
+                            state.mode == FocusMode.FOCUS -> "ready when you are"
+                            else -> "time for a break"
+                        },
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            Box {
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.1f))
+                        .clickable(enabled = !state.started) { picking = true }
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(task?.title ?: "Free focus", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        when {
+                            task != null -> task.subject.ifBlank { task.category } + if (!state.started) "  ·  tap to change" else ""
+                            !state.started -> "Tap to pick a task"
+                            else -> "No task linked"
+                        },
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 12.sp
+                    )
+                }
+                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }, containerColor = NC.surface, shape = RoundedCornerShape(16.dp)) {
+                    DropdownMenuItem(text = { Text("Free focus", color = NC.ink) }, leadingIcon = { Icon(Icons.Rounded.AllInclusive, null, tint = NC.blue) }, onClick = { viewModel.attachTask(null); picking = false })
+                    pickable.forEach { t ->
+                        DropdownMenuItem(
+                            text = { Text(t.title, color = NC.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(categoryStyle(t.category).icon, null, tint = categoryStyle(t.category).ink) },
+                            trailingIcon = { if (t.id == state.taskId) Icon(Icons.Rounded.Check, null, tint = NC.blue) },
+                            onClick = { viewModel.attachTask(t.id); picking = false }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            val filled = if (state.sessionsDone > 0 && state.sessionsDone % 4 == 0) 4 else state.sessionsDone % 4
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(4) { i ->
+                    Box(
+                        Modifier
+                            .size(width = 30.dp, height = 7.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (i < filled) Color(0xFFB9A8FF) else Color.White.copy(alpha = 0.18f))
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Session ${(state.sessionsDone % 4) + 1} of 4 · ${state.todayMinutes} min focused today",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconSquareButton(Icons.Rounded.Refresh, "Reset timer", bg = Color.White.copy(alpha = 0.12f), tint = Color.White, modifier = Modifier.size(54.dp)) {
+                    viewModel.resetTimer()
+                }
                 Box(
                     Modifier
-                        .size(width = 30.dp, height = 7.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (i < filled) Color(0xFFB9A8FF) else Color.White.copy(alpha = 0.18f))
-                )
+                        .size(82.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(NC.yellow)
+                        .bounceClick { viewModel.toggle() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        if (state.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (state.running) "Pause" else "Start",
+                        tint = LightNudge.ink,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                IconSquareButton(Icons.Rounded.SkipNext, "Skip to next", bg = Color.White.copy(alpha = 0.12f), tint = Color.White, modifier = Modifier.size(54.dp)) {
+                    viewModel.skip()
+                }
             }
+            Spacer(Modifier.height(18.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Session ${(state.sessionsDone % 4) + 1} of 4 · ${state.todayMinutes} min focused today",
-            color = Color.White.copy(alpha = 0.6f),
-            fontSize = 12.sp
-        )
-        Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconSquareButton(Icons.Rounded.Refresh, "Reset timer", bg = Color.White.copy(alpha = 0.12f), tint = Color.White, modifier = Modifier.size(54.dp)) {
-                viewModel.resetTimer()
-            }
-            Box(
-                Modifier
-                    .size(82.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(NC.yellow)
-                    .bounceClick { viewModel.toggle() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    if (state.running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (state.running) "Pause" else "Start",
-                    tint = LightNudge.ink,
-                    modifier = Modifier.size(38.dp)
-                )
-            }
-            IconSquareButton(Icons.Rounded.SkipNext, "Skip to next", bg = Color.White.copy(alpha = 0.12f), tint = Color.White, modifier = Modifier.size(54.dp)) {
-                viewModel.skip()
-            }
-        }
-        Spacer(Modifier.height(18.dp))
     }
 
     if (confirmExit) {
@@ -3322,10 +3443,10 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
 
     val pendingTasks = tasks.filter { !it.task.isCompleted }.map { it.task }
     val quickActions = listOf(
-        "🗓️ Plan my week" to { viewModel.planMyWeek(pendingTasks) },
-        "❓ Quiz me" to { viewModel.startQuiz() },
-        "📄 Summarize notes" to { viewModel.startNotes() },
-        "💡 Explain simply" to { input = "Explain like I'm new to: " }
+        QuickActionItem(Icons.Rounded.EventNote, "Plan my week", "A day-by-day plan from your tasks") { viewModel.planMyWeek(pendingTasks) },
+        QuickActionItem(Icons.Rounded.Quiz, "Quiz me", "Practice questions with a score") { viewModel.startQuiz() },
+        QuickActionItem(Icons.Rounded.Summarize, "Summarize notes", "Paste notes, get key points") { viewModel.startNotes() },
+        QuickActionItem(Icons.Rounded.Lightbulb, "Explain simply", "Any topic, in plain words") { input = "Explain like I'm new to: " }
     )
 
     fun send() {
@@ -3358,7 +3479,7 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Study Buddy", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = NC.ink)
+                Text("Nudgy", fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = NC.ink)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (viewModel.hasKey) NC.mintInk else NC.muted))
                     Spacer(Modifier.width(5.dp))
@@ -3366,7 +3487,7 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
                         when {
                             isLoading -> "typing…"
                             !viewModel.hasKey -> "Needs an API key"
-                            else -> "Online"
+                            else -> "AI study buddy · online"
                         },
                         color = if (viewModel.hasKey) NC.mintInk else NC.muted,
                         fontSize = 12.sp
@@ -3389,7 +3510,7 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    if (mode == ChatMode.QUIZ) "🎯 Quiz mode is on" else "📄 Notes mode: paste your notes",
+                    if (mode == ChatMode.QUIZ) "Quiz mode is on" else "Notes mode: paste your notes",
                     color = NC.lavenderInk,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
@@ -3406,12 +3527,29 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                ChatBubble(ChatMessage("Hi ${profile.name}! ✨ I'm your study buddy. Ask me anything, or try one of these:", false))
+                ChatBubble(ChatMessage("Hi ${profile.name}! I'm Nudgy, your AI study buddy. Ask me anything, or try one of these:", false))
             }
             if (chat.isEmpty()) {
                 item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        quickActions.forEach { (label, action) -> QuickAction(label, enabled = !isLoading, onClick = action) }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        quickActions.chunked(2).forEachIndexed { row, pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEachIndexed { col, qa ->
+                                    val index = row * 2 + col
+                                    val (bg, ink) = listOf(NC.lavender to NC.lavenderInk, NC.mint to NC.mintInk, NC.butter to NC.butterInk, NC.peach to NC.peachInk)[index]
+                                    QuickActionCard(
+                                        icon = qa.icon,
+                                        title = qa.title,
+                                        hint = qa.hint,
+                                        color = bg,
+                                        ink = ink,
+                                        enabled = !isLoading,
+                                        modifier = Modifier.weight(1f).staggerIn(index),
+                                        onClick = qa.action
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -3428,11 +3566,11 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
                             .background(NC.pink)
                             .padding(14.dp)
                     ) {
-                        Text("😕 $e", color = NC.pinkInk, fontSize = 14.sp)
+                        Text(e, color = NC.pinkInk, fontSize = 14.sp)
                         if (viewModel.hasKey) {
                             Spacer(Modifier.height(8.dp))
                             Row {
-                                Pill("↻ Retry", NC.pinkInk, NC.pink, modifier = Modifier.clickable { viewModel.retry() })
+                                Pill("Retry", NC.pinkInk, NC.pink, modifier = Modifier.clickable { viewModel.retry() })
                                 Spacer(Modifier.width(8.dp))
                                 Pill("Dismiss", NC.surface, NC.pinkInk, modifier = Modifier.clickable { viewModel.dismissError() })
                             }
@@ -3448,7 +3586,7 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(bottom = 8.dp)
             ) {
-                items(quickActions) { (label, action) -> QuickAction(label, enabled = !isLoading, onClick = action) }
+                items(quickActions) { qa -> QuickAction(qa.icon, qa.title, enabled = !isLoading, onClick = qa.action) }
             }
         }
 
@@ -3506,7 +3644,7 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
     if (confirmClear) {
         ConfirmDialog(
             title = "Clear this chat?",
-            text = "All messages with your study buddy will be deleted.",
+            text = "All messages with Nudgy will be deleted.",
             confirm = "Clear",
             destructive = true,
             onConfirm = { confirmClear = false; viewModel.clearChat() },
@@ -3516,18 +3654,46 @@ fun StudyAIScreen(profile: Profile, viewModel: AIViewModel, tasks: List<TaskWith
 }
 
 @Composable
-private fun QuickAction(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = NC.lavenderInk,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        modifier = Modifier
+private fun QuickActionCard(
+    icon: ImageVector,
+    title: String,
+    hint: String,
+    color: Color,
+    ink: Color,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(color)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(14.dp)
+    ) {
+        IconBadge(icon, NC.surface.copy(alpha = 0.7f), ink, size = 36.dp, iconSize = 20.dp)
+        Spacer(Modifier.height(10.dp))
+        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = NC.ink)
+        Text(hint, fontSize = 12.sp, color = NC.muted, lineHeight = 15.sp)
+    }
+}
+
+data class QuickActionItem(val icon: ImageVector, val title: String, val hint: String, val action: () -> Unit)
+
+@Composable
+private fun QuickAction(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(NC.lavender)
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-    )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = NC.lavenderInk, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = NC.lavenderInk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -3540,10 +3706,21 @@ fun ChatBubble(message: ChatMessage) {
     } else {
         RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
     }
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (isUser) Alignment.CenterEnd else Alignment.CenterStart) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (!isUser) {
+            Box(
+                Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(NC.blue),
+                contentAlignment = Alignment.Center
+            ) { NudgeMark(tint = Color.White, size = 16.dp) }
+            Spacer(Modifier.width(8.dp))
+        }
         Box(
             Modifier
-                .widthIn(max = 310.dp)
+                .widthIn(max = 290.dp)
                 .clip(shape)
                 .background(if (isUser) NC.blue else NC.surface)
                 .combinedClickable(
@@ -3568,27 +3745,34 @@ fun ChatBubble(message: ChatMessage) {
 @Composable
 private fun TypingBubble() {
     val transition = rememberInfiniteTransition(label = "typing")
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp))
-            .background(NC.surface)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        repeat(3) { i ->
-            val offset by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = -6f,
-                animationSpec = infiniteRepeatable(tween(420, delayMillis = i * 140, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                label = "dot$i"
-            )
-            Box(
-                Modifier
-                    .offset(y = offset.dp)
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(NC.muted)
-            )
+    Row(verticalAlignment = Alignment.Bottom) {
+        Box(
+            Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(NC.blue),
+            contentAlignment = Alignment.Center
+        ) { NudgeMark(tint = Color.White, size = 16.dp) }
+        Spacer(Modifier.width(8.dp))
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp))
+                .background(NC.surface)
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            repeat(3) { i ->
+                val offset by transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = -6f,
+                    animationSpec = infiniteRepeatable(tween(420, delayMillis = i * 140, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                    label = "dot$i"
+                )
+                Box(
+                    Modifier
+                        .offset(y = offset.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(NC.muted)
+                )
+            }
         }
     }
 }
@@ -3627,14 +3811,14 @@ fun WeatherScreen(
             weather.missingKey -> item {
                 Spacer(Modifier.height(16.dp))
                 EmptyState(
-                    "🔑",
+                    Icons.Rounded.Key,
                     "Weather needs an API key",
                     "Add OPENWEATHER_API_KEY to local.properties and rebuild the app. You can get a free key at openweathermap.org."
                 )
             }
             !weather.hasData && weather.error != null -> item {
                 Spacer(Modifier.height(16.dp))
-                EmptyState("📡", "Can't load the weather", weather.error, action = "Try again", onAction = onRefresh)
+                EmptyState(Icons.Rounded.CloudOff, "Can't load the weather", weather.error, action = "Try again", onAction = onRefresh)
             }
             !weather.hasData -> item {
                 Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
@@ -3655,9 +3839,13 @@ fun WeatherScreen(
                             .background(Brush.linearGradient(listOf(NC.butter, NC.peach)))
                             .padding(20.dp)
                     ) {
-                        Text(weatherEmoji(weather.icon), fontSize = 84.sp, modifier = Modifier.align(Alignment.TopEnd))
+                        Icon(weatherIcon(weather.icon), contentDescription = weather.condition, tint = NC.butterInk, modifier = Modifier.align(Alignment.TopEnd).size(84.dp))
                         Column {
-                            Text("📍 ${weather.city}", color = NC.butterInk, fontSize = 14.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Place, contentDescription = null, tint = NC.butterInk, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(weather.city, color = NC.butterInk, fontSize = 14.sp)
+                            }
                             Spacer(Modifier.height(18.dp))
                             Text("${weather.temp}°", color = NC.ink, fontSize = 68.sp, fontWeight = FontWeight.SemiBold, lineHeight = 70.sp)
                             Text("${weather.condition} · Feels like ${weather.feelsLike}°", color = NC.peachInk, fontSize = 14.sp)
@@ -3677,18 +3865,18 @@ fun WeatherScreen(
                 item {
                     val hit = rainDuringClass(weather.hourly, classes, today, zone)
                     val rain = weather.nextRain
-                    val (emoji, title, body) = when {
+                    val (alertIcon, title, body) = when {
                         hit != null -> Triple(
-                            "☂️",
+                            Icons.Rounded.Umbrella,
                             "Rain likely around ${hit.first.time.toZoned(zone).format(hourFmt)}",
                             "You have ${hit.second.subjectName} at ${formatMinutesOfDay(hit.second.startMinutes)}. Bring an umbrella!"
                         )
                         rain != null -> Triple(
-                            "🌦️",
+                            Icons.Rounded.WaterDrop,
                             "Rain expected around ${rain.time.toZoned(zone).format(hourFmt)}",
                             "${rain.pop}% chance. None of today's classes are affected."
                         )
-                        else -> Triple("😎", "No rain expected soon", "Looks like a good day to walk to class.")
+                        else -> Triple(Icons.Rounded.WbSunny, "No rain expected soon", "Looks like a good day to walk to class.")
                     }
                     Row(
                         Modifier
@@ -3699,7 +3887,7 @@ fun WeatherScreen(
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(emoji, fontSize = 26.sp)
+                        IconBadge(alertIcon, if (hit != null) NC.surface else NC.blueSoft, NC.blue)
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(title, fontWeight = FontWeight.SemiBold, color = NC.ink, fontSize = 15.sp)
@@ -3709,9 +3897,9 @@ fun WeatherScreen(
                 }
                 item {
                     Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        WeatherStat("💧", "${weather.humidity}%", "Humidity", Modifier.weight(1f))
-                        WeatherStat("🌬️", "${weather.windKmh} km/h", "Wind", Modifier.weight(1f))
-                        WeatherStat("🌡️", "${weather.feelsLike}°", "Feels like", Modifier.weight(1f))
+                        WeatherStat(Icons.Rounded.WaterDrop, "${weather.humidity}%", "Humidity", Modifier.weight(1f))
+                        WeatherStat(Icons.Rounded.Air, "${weather.windKmh} km/h", "Wind", Modifier.weight(1f))
+                        WeatherStat(Icons.Rounded.Thermostat, "${weather.feelsLike}°", "Feels like", Modifier.weight(1f))
                     }
                 }
                 if (weather.hourly.isNotEmpty()) {
@@ -3730,9 +3918,9 @@ fun WeatherScreen(
                                 ) {
                                     val fg = if (first) NC.onBlue else NC.ink
                                     Text(if (first) "Now" else slot.time.toZoned(zone).format(hourFmt), color = fg.copy(alpha = 0.8f), fontSize = 12.sp)
-                                    Text(weatherEmoji(slot.icon), fontSize = 22.sp, modifier = Modifier.padding(vertical = 4.dp))
+                                    Icon(weatherIcon(slot.icon), contentDescription = null, tint = fg, modifier = Modifier.padding(vertical = 6.dp).size(22.dp))
                                     Text("${slot.temp}°", color = fg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                    Text(if (slot.pop >= 20) "💧${slot.pop}%" else " ", color = fg.copy(alpha = 0.75f), fontSize = 10.sp)
+                                    Text(if (slot.pop >= 20) "${slot.pop}% rain" else " ", color = fg.copy(alpha = 0.75f), fontSize = 10.sp)
                                 }
                             }
                         }
@@ -3772,7 +3960,7 @@ fun WeatherScreen(
 }
 
 @Composable
-private fun WeatherStat(emoji: String, value: String, label: String, modifier: Modifier = Modifier) {
+private fun WeatherStat(icon: ImageVector, value: String, label: String, modifier: Modifier = Modifier) {
     Column(
         modifier
             .clip(RoundedCornerShape(18.dp))
@@ -3780,7 +3968,8 @@ private fun WeatherStat(emoji: String, value: String, label: String, modifier: M
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(emoji, fontSize = 18.sp)
+        Icon(icon, contentDescription = null, tint = NC.blue, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.height(4.dp))
         Text(value, fontWeight = FontWeight.SemiBold, color = NC.ink, fontSize = 15.sp)
         Text(label, color = NC.muted, fontSize = 11.sp)
     }
@@ -3796,9 +3985,9 @@ private fun DayRow(day: DaySlot, today: LocalDate) {
             fontSize = 14.sp,
             modifier = Modifier.width(60.dp)
         )
-        Text(weatherEmoji(day.icon), fontSize = 20.sp)
+        Icon(weatherIcon(day.icon), contentDescription = null, tint = NC.blue, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text(if (day.pop >= 20) "💧${day.pop}%" else "", color = NC.blue, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(if (day.pop >= 20) "${day.pop}%" else "", color = NC.blue, fontSize = 12.sp, modifier = Modifier.weight(1f))
         Text("${day.max}°", color = NC.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Text("  /  ${day.min}°", color = NC.muted, fontSize = 14.sp)
     }
@@ -3819,8 +4008,11 @@ fun MeScreen(
     onRemindersChanged: (Boolean) -> Unit,
     onReset: () -> Unit
 ) {
+    val context = LocalContext.current
     var editing by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var notificationsAllowed by remember { mutableStateOf(NotificationHelper.canNotify(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notificationsAllowed = NotificationHelper.canNotify(context) }
     val earned = earnedBadges(stats, tasks.map { it.task })
     val level = 1 + stats.totalTasksCompleted / 10
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
@@ -3844,7 +4036,11 @@ fun MeScreen(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(profile.name, color = NC.onBlue, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                    Text("📍 ${profile.city} · Level $level learner", color = NC.onBlue.copy(alpha = 0.85f), fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Place, contentDescription = null, tint = NC.onBlue.copy(alpha = 0.85f), modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("${profile.city} · Level $level learner", color = NC.onBlue.copy(alpha = 0.85f), fontSize = 13.sp)
+                    }
                 }
                 NudgeMark(tint = Color.White.copy(alpha = 0.35f), size = 40.dp)
             }
@@ -3880,7 +4076,13 @@ fun MeScreen(
                             .padding(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(if (got) badge.emoji else "🔒", fontSize = 24.sp, modifier = Modifier.alpha(if (got) 1f else 0.6f))
+                        Icon(
+                            if (got) badgeIcon(badge) else Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (got) NC.ink else NC.muted.copy(alpha = 0.7f),
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Spacer(Modifier.height(4.dp))
                         Text(badge.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (got) NC.ink else NC.muted, textAlign = TextAlign.Center)
                         Text(badge.hint, fontSize = 10.sp, color = NC.muted, textAlign = TextAlign.Center, lineHeight = 12.sp)
                     }
@@ -3897,7 +4099,7 @@ fun MeScreen(
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
                 Column(Modifier.padding(vertical = 10.dp)) {
-                    Text("🌙  Appearance", color = NC.ink, fontSize = 15.sp)
+                    SettingLabel(Icons.Rounded.DarkMode, "Appearance")
                     Spacer(Modifier.height(10.dp))
                     Row(
                         Modifier
@@ -3927,7 +4129,7 @@ fun MeScreen(
                 HorizontalDivider(color = NC.line)
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("🔔  Reminders", color = NC.ink, fontSize = 15.sp)
+                        SettingLabel(Icons.Rounded.NotificationsActive, "Reminders")
                         Text("Notify me before tasks are due", color = NC.muted, fontSize = 12.sp)
                     }
                     Switch(
@@ -3943,9 +4145,33 @@ fun MeScreen(
                     )
                 }
                 HorizontalDivider(color = NC.line)
-                SettingsLink("✏️  Edit name & city") { editing = true }
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        SettingLabel(Icons.Rounded.Campaign, "Notifications")
+                        Text(
+                            if (notificationsAllowed) "Allowed on this phone" else "Blocked. Reminders can't show up",
+                            color = if (notificationsAllowed) NC.mintInk else NC.pinkInk,
+                            fontSize = 12.sp
+                        )
+                    }
+                    if (notificationsAllowed) {
+                        Pill(
+                            "Send test",
+                            NC.blueSoft,
+                            NC.blue,
+                            modifier = Modifier.clickable {
+                                NotificationHelper.sendTest(context)
+                                Toast.makeText(context, "Test notification sent. Check your status bar!", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    } else {
+                        Pill("Allow", NC.pinkInk, NC.pink, modifier = Modifier.clickable { openNotificationSettings(context) })
+                    }
+                }
                 HorizontalDivider(color = NC.line)
-                SettingsLink("🗑️  Reset all data", color = NC.pinkInk) { confirmReset = true }
+                SettingsLink(Icons.Rounded.Edit, "Edit name & city") { editing = true }
+                HorizontalDivider(color = NC.line)
+                SettingsLink(Icons.Rounded.DeleteForever, "Reset all data", color = NC.pinkInk) { confirmReset = true }
             }
         }
         item {
@@ -3966,8 +4192,8 @@ fun MeScreen(
             title = { Text("Edit profile", fontWeight = FontWeight.SemiBold, color = NC.ink) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FieldBox(name, { name = it.take(24) }, "Your name", leading = "👋", capitalization = KeyboardCapitalization.Words)
-                    FieldBox(city, { city = it.take(40) }, "City", leading = "📍", capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done)
+                    FieldBox(name, { name = it.take(24) }, "Your name", leading = Icons.Rounded.Person, capitalization = KeyboardCapitalization.Words)
+                    FieldBox(city, { city = it.take(40) }, "City", leading = Icons.Rounded.Place, capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done)
                 }
             },
             confirmButton = {
@@ -4012,7 +4238,7 @@ private fun ProfileStat(value: String, label: String, modifier: Modifier = Modif
 }
 
 @Composable
-private fun SettingsLink(text: String, color: Color = NC.ink, onClick: () -> Unit) {
+private fun SettingsLink(icon: ImageVector, text: String, color: Color = NC.ink, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -4020,8 +4246,19 @@ private fun SettingsLink(text: String, color: Color = NC.ink, onClick: () -> Uni
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Icon(icon, contentDescription = null, tint = if (color == NC.ink) NC.blue else color, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
         Text(text, color = color, fontSize = 15.sp, modifier = Modifier.weight(1f))
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = NC.muted)
+    }
+}
+
+@Composable
+private fun SettingLabel(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = NC.blue, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(text, color = NC.ink, fontSize = 15.sp)
     }
 }
 

@@ -121,12 +121,12 @@ fun monthCells(month: YearMonth): List<LocalDate?> {
     return cells
 }
 
-enum class Badge(val emoji: String, val title: String, val hint: String) {
-    FIRST_STEP("🌱", "First step", "Finish your first task"),
-    STREAK_7("🔥", "7-day streak", "Get things done 7 days in a row"),
-    FOCUS_10H("⏱️", "10 focus hours", "Focus for 10 hours in total"),
-    EARLY_BIRD("🎯", "Early bird", "Finish a task a full day early"),
-    FIFTY("✅", "50 tasks", "Finish 50 tasks")
+enum class Badge(val title: String, val hint: String) {
+    FIRST_STEP("First step", "Finish your first task"),
+    STREAK_7("7-day streak", "Get things done 7 days in a row"),
+    FOCUS_10H("10 focus hours", "Focus for 10 hours in total"),
+    EARLY_BIRD("Early bird", "Finish a task a full day early"),
+    FIFTY("50 tasks", "Finish 50 tasks")
 }
 
 fun earnedBadges(stats: UserStats, tasks: List<Task>): Set<Badge> {

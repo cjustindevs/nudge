@@ -89,11 +89,11 @@ class NudgeWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NudgeWidget()
 }
 
-private fun categoryEmoji(category: String): String = when (category) {
-    "Exam" -> "📚"
-    "Project" -> "🧩"
-    "Personal" -> "☕"
-    else -> "📝"
+private fun categoryColor(category: String): Color = when (category) {
+    "Exam" -> Color(0xFFFF8A8A)
+    "Project" -> Color(0xFF7FE0BE)
+    "Personal" -> Color(0xFFC4B6FF)
+    else -> WidgetYellow
 }
 
 @Composable
@@ -122,7 +122,7 @@ private fun WidgetContent(data: WidgetData) {
             )
             Spacer(GlanceModifier.width(8.dp))
             Text(
-                text = if (data.remainingToday == 0) "All clear today 🎉" else "${data.remainingToday} left today",
+                text = if (data.remainingToday == 0) "All clear today" else "${data.remainingToday} left today",
                 style = TextStyle(color = ColorProvider(White), fontSize = 15.sp, fontWeight = FontWeight.Bold),
                 modifier = GlanceModifier.defaultWeight()
             )
@@ -137,7 +137,7 @@ private fun WidgetContent(data: WidgetData) {
 
         if (data.tasks.isEmpty()) {
             Text(
-                text = "Nothing pending. Tap to plan something new ✨",
+                text = "Nothing pending. Tap to plan something new.",
                 style = TextStyle(color = ColorProvider(Color(0xE6FFFFFF)), fontSize = 13.sp)
             )
         } else {
@@ -159,7 +159,7 @@ private fun WidgetContent(data: WidgetData) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "🏫 ${cls.subjectName}",
+                        text = "Next: ${cls.subjectName}",
                         style = TextStyle(color = ColorProvider(WidgetInk), fontSize = 13.sp, fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         modifier = GlanceModifier.defaultWeight()
@@ -185,7 +185,12 @@ private fun TaskLine(task: Task, now: ZonedDateTime) {
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = categoryEmoji(task.category), style = TextStyle(fontSize = 14.sp))
+        Box(
+            modifier = GlanceModifier
+                .size(width = 4.dp, height = 18.dp)
+                .cornerRadius(2.dp)
+                .background(categoryColor(task.category))
+        ) {}
         Spacer(GlanceModifier.width(8.dp))
         Text(
             text = task.title,

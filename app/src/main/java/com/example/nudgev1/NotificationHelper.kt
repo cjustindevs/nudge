@@ -86,7 +86,7 @@ object NotificationHelper {
         context,
         TEST_NOTIFICATION_ID,
         CHANNEL_ID,
-        "🔔 Nudge reminders are on",
+        "Nudge reminders are on",
         "This is how your task reminders will look. You're all set!"
     )
 
@@ -147,7 +147,7 @@ object NotificationHelper {
         } else {
             "Don't forget about it!"
         }
-        show(context, taskId, CHANNEL_ID, "⏰ $title", text)
+        show(context, taskId, CHANNEL_ID, title, text)
     }
 }
 

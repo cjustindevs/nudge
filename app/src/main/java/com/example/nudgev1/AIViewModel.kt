@@ -78,9 +78,9 @@ class AIViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastRequest: (() -> Unit)? = null
 
-    private val basePrompt = "You are Nudge, a friendly college study buddy. Keep answers short, clear and easy to read on a phone. " +
+    private val basePrompt = "You are Nudgy, the friendly AI study buddy inside the Nudge student planner app. If asked your name, say you are Nudgy. Keep answers short, clear and easy to read on a phone. " +
         "Use simple bullet points, **bold** for key terms, and short paragraphs. Explain step by step. " +
-        "Never use Markdown tables or HTML."
+        "Never use Markdown tables, HTML or emojis."
 
     private val quizPrompt = "The student wants to be quizzed. Ask ONE multiple-choice question at a time (A–D) about their topic, " +
         "then wait for their answer. After each answer, say if it was right, explain briefly, show the running score like " +
@@ -117,7 +117,7 @@ class AIViewModel(application: Application) : AndroidViewModel(application) {
         }
         _mode.value = ChatMode.NORMAL
         viewModelScope.launch {
-            chatDao.insert(ChatEntry(text = "🗓️ Plan my week from my tasks", isUser = true))
+            chatDao.insert(ChatEntry(text = "Plan my week from my tasks", isUser = true))
             request(extraSystem = context)
         }
     }
@@ -125,14 +125,14 @@ class AIViewModel(application: Application) : AndroidViewModel(application) {
     fun startQuiz() {
         _mode.value = ChatMode.QUIZ
         viewModelScope.launch {
-            chatDao.insert(ChatEntry(text = "Quiz time! 🎯 What topic should I quiz you on?", isUser = false))
+            chatDao.insert(ChatEntry(text = "Quiz time! What topic should I quiz you on?", isUser = false))
         }
     }
 
     fun startNotes() {
         _mode.value = ChatMode.NOTES
         viewModelScope.launch {
-            chatDao.insert(ChatEntry(text = "Paste your notes below and I'll turn them into key points you can review. 📄", isUser = false))
+            chatDao.insert(ChatEntry(text = "Paste your notes below and I'll turn them into key points you can review.", isUser = false))
         }
     }
 
