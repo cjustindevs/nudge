@@ -4169,6 +4169,12 @@ fun MeScreen(
                     }
                 }
                 HorizontalDivider(color = NC.line)
+                SettingsLink(Icons.Rounded.Widgets, "Add home screen widget") {
+                    if (!NudgeWidget.requestPin(context)) {
+                        Toast.makeText(context, "Long-press your home screen, tap Widgets, then find Nudge", Toast.LENGTH_LONG).show()
+                    }
+                }
+                HorizontalDivider(color = NC.line)
                 SettingsLink(Icons.Rounded.Edit, "Edit name & city") { editing = true }
                 HorizontalDivider(color = NC.line)
                 SettingsLink(Icons.Rounded.DeleteForever, "Reset all data", color = NC.pinkInk) { confirmReset = true }

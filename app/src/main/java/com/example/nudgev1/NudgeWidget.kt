@@ -1,6 +1,9 @@
 package com.example.nudgev1
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -60,7 +63,7 @@ private data class WidgetData(
 class NudgeWidget : GlanceAppWidget() {
 
     override val sizeMode = SizeMode.Responsive(
-        setOf(DpSize(180.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 200.dp), DpSize(250.dp, 280.dp))
+        setOf(DpSize(180.dp, 110.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 160.dp), DpSize(250.dp, 260.dp))
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -82,6 +85,13 @@ class NudgeWidget : GlanceAppWidget() {
         suspend fun refresh(context: Context) {
             runCatching { NudgeWidget().updateAll(context) }
         }
+
+        fun requestPin(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+            val manager = AppWidgetManager.getInstance(context)
+            if (!manager.isRequestPinAppWidgetSupported) return false
+            return manager.requestPinAppWidget(ComponentName(context, NudgeWidgetReceiver::class.java), null, null)
+        }
     }
 }
 
@@ -100,8 +110,8 @@ private fun categoryColor(category: String): Color = when (category) {
 private fun WidgetContent(data: WidgetData) {
     val size = LocalSize.current
     val rows = when {
-        size.height >= 270.dp -> 5
-        size.height >= 190.dp -> 3
+        size.height >= 260.dp -> 5
+        size.height >= 160.dp -> 3
         else -> 1
     }
     val wide = size.width >= 240.dp
